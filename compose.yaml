@@ -1,0 +1,12 @@
+services:
+  studio:
+    build: .
+    container_name: personal-ai-studio
+    ports:
+      - "127.0.0.1:8501:8501"
+    env_file:
+      - .env
+    volumes:
+      - ./downloads:/app/downloads
+      - ./usage.sqlite3:/app/usage.sqlite3
+    restart: unless-stopped

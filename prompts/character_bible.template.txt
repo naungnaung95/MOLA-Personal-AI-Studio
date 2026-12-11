@@ -1,0 +1,28 @@
+CHARACTER BIBLE — KEEP IDENTITY CONSISTENT
+
+Character identity:
+[Describe the character in the uploaded reference image.]
+
+Stable features — do not change:
+- Face shape and facial proportions:
+- Eye shape / spacing / eyebrow shape:
+- Nose and mouth:
+- Skin tone and age appearance:
+- Hairstyle, hair length and hair colour:
+- Body proportions and height:
+- Clothing, colours and accessories:
+
+Reusable prompt suffix:
+"Use the same character identity as the supplied reference image. Preserve
+the same face, facial proportions, eyes, nose, mouth, skin tone, hairstyle,
+hair colour, age appearance, body proportions, clothing and accessories.
+Do not redesign, replace, age, beautify or morph the character. Only change
+pose, expression, camera angle and environment as specified. No extra people."
+
+Scene-specific action:
+[Describe only what the character does in this scene.]
+
+Negative prompt suggestions:
+different person, identity drift, different face, different hairstyle,
+different clothes, age change, facial distortion, duplicate character,
+extra person, costume redesign
