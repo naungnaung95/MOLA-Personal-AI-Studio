@@ -163,7 +163,6 @@ def queue_workflow(base, token, workflow_file, prompt_node, prompt_key, prompt,
 def wait_for_outputs(base, token, prompt_id, timeout=3600):
     started = time.monotonic()
     bar = st.progress(0, text="Waiting for cloud render...")
-    status = st.empty()
     while time.monotonic() - started < timeout:
         r = requests.get(endpoint(base, f"/history/{prompt_id}"),
                          headers=headers(token), timeout=30)
@@ -215,8 +214,8 @@ st.set_page_config(page_title="MOLA Personal AI Studio", page_icon="M",
 st.markdown("""
 <style>
 :root {
-  --mola-sky blue: #0284C7;
-  --mola-sky blue-deep: #0369A1;
+  --mola-sky-blue: #0284C7;
+  --mola-sky-blue-deep: #0369A1;
   --mola-blue: #0EA5E9;
   --mola-border: #DCEAF3;
   --mola-muted: #64748B;
@@ -390,8 +389,16 @@ elif page == "Video Studio":
                         st.image(str(p), use_container_width=True)
                     st.download_button(f"Download {p.name}", p.read_bytes(), file_name=p.name, key=f"vid-{p.name}")
                 st.caption("Aspect, resolution and duration are targets added to the prompt. Set actual dimensions/frame count in the ComfyUI workflow; use FFmpeg for final encoding.")
-            except Exception as e:
-                st.error(f"Generation failed: {e}")
+            except (
+                requests.RequestException,
+                ValueError,
+                RuntimeError,
+                TimeoutError,
+                OSError,
+                KeyError,
+                sqlite3.Error,
+            ) as exc:
+                st.error(f"Video generation failed: {exc}")
 
 elif page == "Audio Studio":
     st.title("Audio Studio")
@@ -417,8 +424,16 @@ elif page == "Audio Studio":
                     st.download_button(f"Download {p.name}", p.read_bytes(), file_name=p.name, key=f"aud-{p.name}")
                 if not paths:
                     st.warning("No audio output returned; check workflow output nodes.")
-            except Exception as e:
-                st.error(f"Audio generation failed: {e}")
+            except (
+                requests.RequestException,
+                ValueError,
+                RuntimeError,
+                TimeoutError,
+                OSError,
+                KeyError,
+                sqlite3.Error,
+            ) as exc:
+                st.error(f"Audio generation failed: {exc}")
 
 elif page == "Character Manager":
     st.title("Character Manager")
@@ -433,8 +448,8 @@ elif page == "Character Manager":
             try:
                 store_character(name, bible, image)
                 st.success(f"Saved {name}")
-            except Exception as e:
-                st.error(str(e))
+            except (ValueError, OSError, sqlite3.Error) as exc:
+                st.error(f"Could not save character: {exc}")
     st.subheader("Saved profiles")
     for c in get_characters():
         with st.container(border=True):
@@ -463,8 +478,8 @@ elif page == "Workflow Manager":
                 path = WORKFLOWS / f"{safe}.json"
                 path.write_text(json.dumps(data, indent=2), encoding="utf-8")
                 st.success(f"Saved {path.name}")
-            except Exception as e:
-                st.error(f"Invalid JSON: {e}")
+            except (json.JSONDecodeError, UnicodeDecodeError, OSError, TypeError) as exc:
+                st.error(f"Could not import workflow JSON: {exc}")
     for p in sorted(WORKFLOWS.glob("*.json")):
         st.download_button(f"Download {p.name}", p.read_bytes(), file_name=p.name, key=f"wf-{p.name}")
 
@@ -504,8 +519,8 @@ elif page == "GPU & Budget":
             start_timer(gpu_rate)
             st.success("Timer started. Start the Pod in RunPod separately.")
             st.rerun()
-        except Exception as e:
-            st.error(str(e))
+        except (ValueError, sqlite3.Error) as exc:
+            st.error(f"Could not start GPU timer: {exc}")
     st.divider()
     st.write(f"Network Volume: **{volume_gb} GB** (maximum configured value: 40GB)")
     st.write(f"Estimated storage: ${storage_cost:.2f}/month at configured rate.")
