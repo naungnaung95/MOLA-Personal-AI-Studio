@@ -215,56 +215,56 @@ st.set_page_config(page_title="MOLA Personal AI Studio", page_icon="M",
 st.markdown("""
 <style>
 :root {
-  --mola-navy: #102A43;
-  --mola-navy-deep: #0B1F33;
-  --mola-blue: #1D4ED8;
-  --mola-border: #D8E1EB;
-  --mola-muted: #62758A;
+  --mola-sky blue: #0284C7;
+  --mola-sky blue-deep: #0369A1;
+  --mola-blue: #0EA5E9;
+  --mola-border: #DCEAF3;
+  --mola-muted: #64748B;
 }
-.stApp { background: #F7F9FC; color: #172B4D; }
+.stApp { background: #F7F9FC; color: #123047; }
 [data-testid="stHeader"] { background: #FFFFFF; }
 [data-testid="stSidebar"] {
-  background: #102A43;
-  border-right: 1px solid #0B1F33;
+  background: #0284C7;
+  border-right: 1px solid #0369A1;
 }
 [data-testid="stSidebar"] * { color: #F8FAFC !important; }
 [data-testid="stSidebar"] input {
-  color: #102A43 !important;
+  color: #0284C7 !important;
   background: #FFFFFF !important;
 }
 [data-testid="stSidebar"] [data-baseweb="select"] * {
-  color: #102A43 !important;
+  color: #0284C7 !important;
 }
 [data-testid="stSidebar"] button {
-  border-color: #49647F !important;
+  border-color: #7DD3FC !important;
 }
-h1, h2, h3 { color: #102A43 !important; letter-spacing: -0.02em; }
+h1, h2, h3 { color: #0284C7 !important; letter-spacing: -0.02em; }
 p, label, [data-testid="stMarkdownContainer"] { color: #263B53; }
 [data-testid="stMetric"] {
   background: #FFFFFF;
-  border: 1px solid #D8E1EB;
+  border: 1px solid #DCEAF3;
   border-radius: 12px;
   padding: 14px 16px;
 }
-[data-testid="stMetricValue"] { color: #102A43; }
+[data-testid="stMetricValue"] { color: #0284C7; }
 .stButton > button, .stDownloadButton > button {
-  background: #102A43;
+  background: #0284C7;
   color: #FFFFFF;
-  border: 1px solid #102A43;
+  border: 1px solid #0284C7;
   border-radius: 8px;
   font-weight: 600;
 }
 .stButton > button:hover, .stDownloadButton > button:hover {
-  background: #1D4ED8;
-  border-color: #1D4ED8;
+  background: #0EA5E9;
+  border-color: #0EA5E9;
   color: #FFFFFF;
 }
 div[data-testid="stForm"], div[data-testid="stExpander"],
 div[data-testid="stFileUploader"], div[data-testid="stAlert"] {
   border-radius: 12px;
 }
-hr { border-color: #D8E1EB; }
-small, [data-testid="stCaptionContainer"] { color: #62758A !important; }
+hr { border-color: #DCEAF3; }
+small, [data-testid="stCaptionContainer"] { color: #64748B !important; }
 </style>
 """, unsafe_allow_html=True)
 
