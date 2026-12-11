@@ -1,9 +1,9 @@
-import json
+﻿import json
 import os
 import sqlite3
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import requests
@@ -39,7 +39,7 @@ def usage_this_month():
     return float(row[0]) / 3600, float(row[1])
 
 def record_session(started_at, rate):
-    end = datetime.now(timezone.utc)
+    end = datetime.now(UTC)
     start = datetime.fromisoformat(started_at)
     seconds = max(0.0, (end - start).total_seconds())
     cost = seconds / 3600 * rate
@@ -111,7 +111,7 @@ def wait_for_history(base, token, prompt_id, timeout=3600):
                 return outputs
         elapsed = time.monotonic() - start
         progress.progress(min(95, int(elapsed / timeout * 100)))
-        status.info(f"Waiting for render… {int(elapsed)} seconds")
+        status.info(f"Waiting for renderâ€¦ {int(elapsed)} seconds")
         time.sleep(4)
     raise TimeoutError("Timed out waiting for ComfyUI. Check the Pod and queue.")
 
@@ -137,9 +137,9 @@ def download_outputs(base, token, outputs, job_prefix):
                 saved.append(target)
     return saved
 
-st.set_page_config(page_title="Personal AI Studio", page_icon="🎬", layout="wide")
-st.title("🎬 Personal AI Studio")
-st.caption("Community self-hosted controller · RunPod + ComfyUI")
+st.set_page_config(page_title="Personal AI Studio", page_icon="ðŸŽ¬", layout="wide")
+st.title("ðŸŽ¬ Personal AI Studio")
+st.caption("Community self-hosted controller Â· RunPod + ComfyUI")
 
 with st.sidebar:
     st.header("RunPod / ComfyUI")
@@ -173,11 +173,11 @@ if "session_started" not in st.session_state:
     st.session_state.session_started = None
 left, right = st.columns(2)
 with left:
-    if st.button("▶ Start billing timer", disabled=bool(st.session_state.session_started)):
-        st.session_state.session_started = datetime.now(timezone.utc).isoformat()
+    if st.button("â–¶ Start billing timer", disabled=bool(st.session_state.session_started)):
+        st.session_state.session_started = datetime.now(UTC).isoformat()
         st.success("Timer started. Start the RunPod Pod separately.")
 with right:
-    if st.button("■ Stop & record", disabled=not bool(st.session_state.session_started)):
+    if st.button("â–  Stop & record", disabled=not bool(st.session_state.session_started)):
         seconds, cost = record_session(st.session_state.session_started, rate)
         st.session_state.session_started = None
         st.success(f"Recorded {seconds/3600:.2f} GPU hours; estimated ${cost:.2f}.")
@@ -215,7 +215,7 @@ if st.button("Generate scene", type="primary"):
         st.error("Upload a reference image for I2V.")
     else:
         try:
-            with st.spinner("Connecting to ComfyUI…"):
+            with st.spinner("Connecting to ComfyUIâ€¦"):
                 image_name = upload_image(comfy_url, token, image) if image else None
                 final_prompt = f"{character_bible.strip()}\n\nStyle: {style}.\nScene: {prompt.strip()}"
                 prompt_id = submit(
@@ -232,10 +232,12 @@ if st.button("Generate scene", type="primary"):
                     st.write(f"{path.name} ({path.stat().st_size/1024/1024:.1f} MB)")
                     st.download_button("Download " + path.name, path.read_bytes(),
                                        file_name=path.name, key=path.name)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             st.exception(exc)
 
 st.divider()
 st.subheader("Recent local downloads")
 for path in sorted(DOWNLOADS.glob("*"), key=lambda p: p.stat().st_mtime, reverse=True)[:15]:
-    st.write(f"📁 {path.name} — {path.stat().st_size/1024/1024:.1f} MB")
+    st.write(f"ðŸ“ {path.name} â€” {path.stat().st_size/1024/1024:.1f} MB")
+
+
