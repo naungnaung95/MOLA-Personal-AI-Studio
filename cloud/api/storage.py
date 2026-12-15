@@ -43,9 +43,9 @@ def read(key):
     return path(key).read_bytes()
 
 
-def signed(key):
+def signed(key, ttl=90):
     return client().generate_presigned_url("get_object",Params={
-        "Bucket":remote(),"Key":key,"ResponseContentDisposition":"attachment"},ExpiresIn=90)
+        "Bucket":remote(),"Key":key,"ResponseContentDisposition":"attachment"},ExpiresIn=ttl)
 
 
 def wav_bytes(data):

@@ -43,6 +43,9 @@ services:
     volumes: []
     environment:
       DATABASE_URL: postgresql+psycopg://mola:${POSTGRES_PASSWORD:?required}@postgres/mola
+  media_cleanup:
+    <<: *app
+    command: ["python","retention.py"]
   render_worker:
     <<: *app
     command: ["python","worker.py"]

@@ -4,7 +4,7 @@ import {useEffect,useState,FormEvent} from "react"
 
 type User = {email:string,role:string,balance:number,reserved:number}
 type Item = {id:string,name:string,kind:string,status:string,created:number,
-  reference:string,body:string,role:string,suspended:number,email:string,
+  proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
 type Lists = Record<string,Item[]>
@@ -121,6 +121,7 @@ export default function Home(){
     <button className="light" onClick={()=>act("logout")}>Sign out</button></aside>
     <main><header>{user.email} · {user.balance-user.reserved} available · {user.reserved} held</header>
     <h1>{page}</h1>{status}
+    <p>Photos and videos expire 30 days after upload or export, including portraits and proof images. Download a copy before expiry. Audio is kept.</p>
     <fieldset disabled={busy}>
     {page==="Studio"&&<>
       <p>1. Create a project. 2. Upload stills in Library. 3. Add and arrange your scenes.</p>
@@ -151,7 +152,8 @@ export default function Home(){
         <button disabled={!scenes.length||!rows("projects").length||user.balance<=user.reserved}>Export 720p · 1 credit</button>
       </form></>}
     {page==="Library"&&<><form onSubmit={submit("assets")}><label>JPEG or PNG up to 5 MB, or 16-bit PCM WAV up to 3 minutes and 36 MB<input type="file" accept="image/jpeg,image/png,audio/wav,.wav" name="file" required/></label><button>Upload</button></form>
-      {rows("assets").map(a=><article key={a.id}><a href={"/api/assets/"+a.id}>Download {a.kind} {a.id.slice(0,8)}</a></article>)}</>}
+      {rows("assets").map(a=><article key={a.id}><a href={"/api/assets/"+a.id}>Download {a.kind} {a.id.slice(0,8)}</a>
+        {a.kind!=="audio"&&<span> · Expires {new Date((a.created+2592000)*1000).toLocaleString()}</span>}</article>)}</>}
     {page==="Characters"&&<><form onSubmit={submit("characters")}><label>Name<input name="name" required/></label>
       <label>Appearance, clothing, voice and personality<textarea name="bible" required/></label>
       <label>Portrait<select name="portrait"><option value="">No image</option>{options}</select></label><button>Save character</button></form>
@@ -161,7 +163,8 @@ export default function Home(){
       {rows("payments").map(a=><article key={a.id}>{a.reference} · {a.status}</article>)}
       {rows("wallet_transactions").map(a=><article key={a.id}>{a.event.split(":")[0]} · change {a.delta} · held change {a.held}</article>)}</>}
     {page==="Review"&&<>{!rows("admin").length&&"No pending reviews."}{rows("admin").map(a=><article key={a.id}>
-      <a href={"/api/admin/proof/"+a.id}>{a.reference} · Download proof</a>
+      {Date.now()>=(a.proof_created+2592000)*1000 ? <span>{a.reference} · Proof expired</span> :
+        <a href={"/api/admin/proof/"+a.id}>{a.reference} · Download proof</a>}
       {[true,false].map(ok=><button key={String(ok)} onClick={()=>confirm("Confirm decision?")&&act("admin/payment/"+a.id+"?approve="+ok)}>{ok?"Approve":"Reject"}</button>)}</article>)}
       <button onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh</button></>}
     {page==="Settings"&&<form onSubmit={submit("recovery")}>

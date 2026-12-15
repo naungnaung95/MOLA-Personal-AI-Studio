@@ -38,3 +38,6 @@ sudo journalctl -u mola-backup.service
 The timer runs at 03:00 UTC with up to ten minutes of jitter. Monitor free space, archive off-host and set a retention policy. No dumps are deleted automatically. Disable scheduling with sudo systemctl disable --now mola-backup.timer.
 
 The maintenance service runs hourly. Inspect docker compose logs maintenance for aggregate counts. A mismatch requires pausing new work and comparing ledger records against a verified snapshot. The service only removes expired sessions. It has no media volume or provider credentials and never adjusts balances or closes invoices.
+
+## Visual media retention
+Running the updated Compose stack starts media_cleanup immediately. Review any existing data first. All image and video objects already 30 days old become eligible on startup, including portraits and proof screenshots. Review pending proofs before expiry. Check that API, renderer and cleanup use the same dedicated bucket or volume before starting. Never point tests at live R2. The worker needs delete access. Check docker compose logs media_cleanup for retries. Downloads expire at 30 days, and object deletion follows on the next successful hourly sweep. A render using a source near expiry may fail and exhaust its retries. This policy does not erase separate backups, downloaded copies or data stored by third parties.
