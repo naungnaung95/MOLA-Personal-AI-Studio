@@ -290,8 +290,27 @@ def overview(user=ADMIN,db=DB):
     return {"users":db.rows("SELECT id,email,role,suspended FROM users ORDER BY created DESC LIMIT 100"),
             "payments":db.rows("SELECT * FROM payments WHERE status='pending'"),
             "jobs":db.rows("SELECT id,status,attempts FROM jobs ORDER BY created DESC LIMIT 100"),
+            "unsettled":db.rows("SELECT * FROM provider_requests WHERE status != 'closed' ORDER BY month,id LIMIT 100"),
+            "usage":db.rows("SELECT * FROM provider_usage ORDER BY created DESC LIMIT 100"),
             "budgets":db.rows("SELECT * FROM provider_budgets ORDER BY month DESC LIMIT 12"),
             "audit":db.rows("SELECT * FROM audit_logs ORDER BY created DESC LIMIT 100")}
+
+
+class Invoice(Input):
+    cents: int = Field(strict=True, ge=0, le=1_000_000)
+    confirmed: bool = Field(strict=True)
+
+
+@app.post("/api/admin/reconcile/{key}")
+def reconcile_invoice(key: UUID, data: Invoice, user=ADMIN, db=DB):
+    from providers import settle
+    require(data.confirmed, 422)
+    try:
+        settle(db, str(key), data.cents)
+    except ValueError:
+        raise HTTPException(409, "Missing or already reconciled request") from None
+    audit(db, user, "provider invoice settled", key)
+    return {"ok": True}
 
 
 @app.get("/api/admin/proof/{key}")

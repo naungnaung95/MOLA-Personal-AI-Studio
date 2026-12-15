@@ -210,3 +210,42 @@ class Suite(unittest.TestCase):
         self.assertEqual(c.post("/api/login",json={**login,"password":"local-test-phrase"}).status_code,401)
         self.assertTrue(c.post("/api/login",json=login).is_success)
         self.assertNotIn("recovery", c.get("/api/me").text)
+
+    def test_invoice_review(self):
+        from db import uid
+        from providers import reserve
+        key = uid()
+        reserve(key, 150)
+        route = "/api/admin/reconcile/" + key
+        invoice = {"cents": 170, "confirmed": True}
+        self.assertEqual(self.a.post(route, json=invoice).status_code, 403)
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin' WHERE email='a@example.org'")
+        for invalid in ({"confirmed": False}, {"cents": -1}, {"cents": True}):
+            self.assertEqual(self.a.post(route, json={**invoice, **invalid}).status_code, 422)
+        self.assertEqual(self.a.get("/api/admin").json()["unsettled"][0]["id"], key)
+        self.assertEqual(self.a.post(route, json=invoice).status_code, 200)
+        self.assertEqual(self.a.post(route, json=invoice).status_code, 409)
+        info = self.a.get("/api/admin").json()
+        self.assertEqual(info["unsettled"], [])
+        self.assertEqual(info["usage"][0]["cents"], 170)
+        self.assertEqual(info["budgets"][0]["reserved"], 0)
+        self.assertEqual(info["budgets"][0]["spent"], 170)
+        self.assertEqual([a["target"] for a in info["audit"] if a["action"] == "provider invoice settled"], [key])
+
+    def test_concurrent_provider_budget(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from db import uid
+        from providers import reserve
+
+        def attempt(_):
+            try:
+                reserve(uid(), 200)
+                return True
+            except ValueError:
+                return False
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            self.assertEqual(sum(pool.map(attempt, range(16))), 9)
+        with transaction() as d:
+            self.assertEqual(d.one("SELECT reserved FROM provider_budgets")["reserved"], 1800)

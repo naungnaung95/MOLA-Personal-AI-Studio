@@ -53,3 +53,5 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 19. Run PostgreSQL and the browser on disposable CI runners. SQLite cannot validate PostgreSQL row locks or proxy TLS.
 
 20. Each occurrence of a repeated image has independent timing and text. Preserve older payload serialization so retries still match stored idempotency keys. Sum the same durations for audio, video and output validation.
+
+21. Use the same transaction for the confirmed invoice, release of the hold and audit record. A timeout gives no evidence of zero cost. Record overruns even above the estimate so later requests see actual spend.

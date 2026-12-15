@@ -6,7 +6,7 @@ type User = {email:string,role:string,balance:number,reserved:number}
 type Item = {id:string,name:string,kind:string,status:string,created:number,
   reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
-  spent:number,reserved:number,bible:string}
+  spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
 type Lists = Record<string,Item[]>
 
 async function api(path:string, data?:object) {
@@ -41,7 +41,7 @@ export default function Home(){
     if(me.role==="admin"){
       const admin=await api("admin")
       Object.assign(studio,{admin:admin.payments,users:admin.users,queue:admin.jobs,
-        audit:admin.audit,budgets:admin.budgets})
+        audit:admin.audit,budgets:admin.budgets,unsettled:admin.unsettled,usage:admin.usage})
     }
     setLists(studio)
     setUser(me)
@@ -182,6 +182,20 @@ export default function Home(){
       {!rows("budgets").length&&<p>No recorded requests.</p>}
       {rows("budgets").map(b=><article key={b.month}>{b.month} · spent ${(b.spent/100).toFixed(2)} · held ${(b.reserved/100).toFixed(2)} · {
         b.spent+b.reserved>=2000?"Blocked":b.spent+b.reserved>=1800?"Hold":b.spent+b.reserved>=1500?"Warning":b.spent+b.reserved>=1000?"Review":"Within budget"}</article>)}
+      <h2>Invoice review</h2>
+      {!rows("unsettled").length&&<p>No outstanding reservations.</p>}
+      {rows("unsettled").map(r=><form key={r.id} onSubmit={e=>{
+        e.preventDefault()
+        const cents=Number(new FormData(e.currentTarget).get("cents"))
+        if(confirm("Verified the final invoice for "+r.id+" at "+cents+" cents? This permanently closes the hold."))
+          void act("admin/reconcile/"+r.id,{cents,confirmed:true})
+      }}>
+        <p>{r.month} · {r.status} · {r.estimate} cents held</p>
+        <p>Request {r.id} · Provider ID {r.external_id||"unknown"}</p>
+        <label>Confirmed cost in US cents<input name="cents" type="number" min={0} max={1000000} step={1} required/></label>
+        <button>Record final amount</button>
+      </form>)}
+      {rows("usage").map(r=><article key={r.id}>{r.request_id} · {r.cents} cents settled</article>)}
       <h2>Recent jobs</h2>
       {!rows("queue").length&&<p>No jobs.</p>}
       {rows("queue").map(j=><article key={j.id}>{j.id.slice(0,8)} · {j.status}</article>)}

@@ -20,16 +20,20 @@ def reserve(key, cents):
 
 
 def reconcile(key, actual):
-    if type(actual) is not int or actual<0:
-        raise ValueError("Invalid amount")
     with transaction() as d:
-        row = d.one("SELECT * FROM provider_requests WHERE id=:i"+d.lock,i=key)
-        if not row or row["status"]=="closed":
-            raise ValueError("Unknown or settled")
-        d.run("UPDATE provider_budgets SET reserved=reserved-:r,spent=spent+:c WHERE month=:m",
-              r=row["estimate"],c=actual,m=row["month"])
-        d.run("INSERT INTO provider_usage VALUES(:i,:k,:c,:n)",i=uid(),k=key,c=actual,n=now())
-        d.run("UPDATE provider_requests SET status='closed' WHERE id=:i",i=key)
+        settle(d, key, actual)
+
+
+def settle(d, key, actual):
+    if type(actual) is not int or not 0 <= actual <= 2_147_483_647:
+        raise ValueError("Invalid amount")
+    row = d.one("SELECT * FROM provider_requests WHERE id=:i"+d.lock,i=key)
+    if not row or row["status"]=="closed":
+        raise ValueError("Unknown or settled")
+    d.run("UPDATE provider_budgets SET reserved=reserved-:r,spent=spent+:c WHERE month=:m",
+          r=row["estimate"],c=actual,m=row["month"])
+    d.run("INSERT INTO provider_usage VALUES(:i,:k,:c,:n)",i=uid(),k=key,c=actual,n=now())
+    d.run("UPDATE provider_requests SET status='closed' WHERE id=:i",i=key)
 
 
 class FalQueue:
