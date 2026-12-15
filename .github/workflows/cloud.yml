@@ -1,0 +1,62 @@
+name: Cloud pilot
+on:
+  push:
+    branches: [feature/mola-2.0-rebuild]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      db:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: mola_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core libnss3-tools
+      - working-directory: cloud/api
+        run: |
+          pip install -r requirements.txt ruff pytest
+          ruff check --select F,E9 .
+          pytest -q
+          export DATABASE_URL=postgresql+psycopg://postgres@127.0.0.1/mola_test
+          export MOLA_DISPOSABLE_TEST=yes
+          alembic upgrade head
+          pytest -q
+      - working-directory: cloud
+        run: |
+          export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          docker compose config -q
+          docker compose build frontend backend
+          pip install playwright
+          python -m playwright install --with-deps chromium
+          docker compose up -d --build
+          for attempt in {1..30}; do
+            if docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/pilot.crt"; then break; fi
+            sleep 2
+          done
+          for endpoint in /api/health /; do
+            curl -fsS --retry 15 --retry-all-errors --retry-delay 2 --cacert "$RUNNER_TEMP/pilot.crt" "https://localhost$endpoint" >/dev/null
+          done
+          export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
+          original_home="$HOME"
+          export HOME="$(mktemp -d)"
+          for nss in "$HOME/.pki/nssdb" "$HOME/.local/share/pki/nssdb"; do
+            mkdir -p "$nss"
+            certutil -N -d "sql:$nss" --empty-password
+            certutil -A -d "sql:$nss" -n mola-ci -t "C,," -i "$RUNNER_TEMP/pilot.crt"
+          done
+          python smoke.py
+          export HOME="$original_home"
+          sh backup.sh
+          sh restore-check.sh "$(ls -t data/*.dump | head -1)"
