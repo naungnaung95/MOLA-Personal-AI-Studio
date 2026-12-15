@@ -15,3 +15,9 @@ test("move within bounds without mutating state",()=>{
   assert.deepEqual(moveScene(original,0,-1),["A","B","C"])
   assert.deepEqual(original,["A","B","C"])
 })
+
+test("duplicate images retain their own timing and caption",()=>{
+  const a={id:"same",seconds:1,caption:"A"}
+  const b={id:"same",seconds:7,caption:"B"}
+  assert.deepEqual(moveScene([a,b],0,1),[b,a])
+})

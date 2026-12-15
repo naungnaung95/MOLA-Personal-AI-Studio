@@ -8,7 +8,7 @@ export function sceneCaptions(text:string, count:number) {
   return lines
 }
 
-export function moveScene(items:string[], index:number, offset:number) {
+export function moveScene<T>(items:T[], index:number, offset:number) {
   const next = [...items]
   const pos = index + offset
   if(index >= 0 && index < next.length && pos >= 0 && pos < next.length) {

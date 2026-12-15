@@ -333,6 +333,7 @@ class Story(Input):
     prompt: str = Field(min_length=1,max_length=3000)
     images: list[UUID] = Field(min_length=1,max_length=18)
     seconds: int = Field(ge=1,le=10)
+    durations: list[int] | None = Field(default=None, max_length=18)
     key: UUID
 
 
@@ -343,7 +344,10 @@ def event(db,key,status):
 @app.post("/api/jobs")
 def queue(data: Story,user=USER,db=DB):
     owner = user["id"]
-    payload = data.model_dump_json()
+    if data.durations is not None:
+        require(len(data.durations) == len(data.images)
+                and all(1 <= n <= 10 for n in data.durations), 422)
+    payload = data.model_dump_json(exclude={"durations"} if data.durations is None else set())
     previous = db.one("SELECT id,payload FROM jobs WHERE owner=:o AND key_id=:k",o=owner,k=str(data.key))
     if previous:
         require(previous["payload"]==payload)

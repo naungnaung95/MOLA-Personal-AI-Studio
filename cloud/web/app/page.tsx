@@ -27,7 +27,7 @@ export default function Home(){
   const [recovery,setRecovery]=useState("")
   const [note,setNote]=useState("")
   const [busy,setBusy]=useState(false)
-  const [scenes,setScenes]=useState<string[]>([])
+  const [scenes,setScenes]=useState<{id:string,seconds:number,caption:string}[]>([])
   const [key,setKey]=useState("")
   const [ready,setReady]=useState(false)
   const rows=(table:string)=>lists[table]||[]
@@ -90,10 +90,10 @@ export default function Home(){
       const data=Object.fromEntries([...fd.entries()].filter(([,v])=>v!==""))
       if(path==="jobs"){
         let captions:string[]
-        try {captions=sceneCaptions(String(fd.get("captions")||""),scenes.length)}
+        try {captions=sceneCaptions(scenes.map(s=>s.caption).join("\n"),scenes.length)}
         catch(error){setNote(String(error));return}
         if(!confirm("Reserve 1 demo credit for this export?"))return
-        return void act(path,{...data,key,seconds:Number(data.seconds),images:scenes,captions},form)
+        return void act(path,{...data,key,seconds:4,durations:scenes.map(s=>s.seconds),images:scenes.map(s=>s.id),captions},form)
       }
       void act(path,path==="assets"?fd:data,form)
     }
@@ -130,23 +130,23 @@ export default function Home(){
         <label>Character notes<select name="character"><option value="">None</option>{rows("characters").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Scene notes<textarea name="prompt" required/></label>
         <label>Add image · {scenes.length}/18
-          <select value="" disabled={scenes.length>=18} onChange={e=>setScenes([...scenes,e.target.value])}>
+          <select value="" disabled={scenes.length>=18} onChange={e=>setScenes([...scenes,{id:e.target.value,seconds:4,caption:""}])}>
             <option value="" disabled>Choose from Library</option>{options}
           </select>
         </label>
-        {scenes.map((id,i)=><div key={i} className="flex flex-wrap items-center gap-1">
+        {scenes.map(({id,seconds,caption},i)=><div key={i} className="flex flex-wrap items-center gap-1">
           <b>{i+1}. {id.slice(0,8)}</b>
+          <label>Seconds<select value={seconds} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,seconds:Number(e.target.value)}:s))}>
+            {Array.from({length:10},(_,n)=><option key={n}>{n+1}</option>)}
+          </select></label>
+          <label>Caption<input value={caption} maxLength={80} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,caption:e.target.value}:s))}/></label>
           <button type="button" disabled={!i} onClick={()=>setScenes(moveScene(scenes,i,-1))}>Earlier</button>
           <button type="button" disabled={i===scenes.length-1} onClick={()=>setScenes(moveScene(scenes,i,1))}>Later</button>
           <button type="button" className="light" onClick={()=>setScenes(scenes.filter((_,j)=>i!==j))}>Remove</button>
         </div>)}
-        <label>Captions · one line per position, 80 characters each
-          <textarea name="captions" placeholder="Leave a line blank to skip a scene"/>
-        </label>
-        <p>Captions follow position. Check the lines after reordering images.</p>
+        <p>Total duration · {scenes.reduce((sum,s)=>sum+s.seconds,0)} seconds</p>
         <label>Voice-over<select name="voice"><option value="">None</option>{tracks}</select></label>
         <label>Music<select name="music"><option value="">None</option>{tracks}</select></label>
-        <label>Seconds per image<input type="number" name="seconds" min={1} max={10} defaultValue={4} required/></label>
         <p>Notes are saved for reference. Motion uses zoom and fades. Audio starts at zero and ends with the film.</p>
         <button disabled={!scenes.length||!rows("projects").length||user.balance<=user.reserved}>Export 720p · 1 credit</button>
       </form></>}

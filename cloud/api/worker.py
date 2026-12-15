@@ -11,6 +11,10 @@ from db import now, transaction
 from main import credit, event, store_asset
 
 
+def durations(story):
+    return story.get("durations") or [story["seconds"]] * len(story["images"])
+
+
 def soundtrack(root, story):
     args = []
     streams = []
@@ -24,7 +28,7 @@ def soundtrack(root, story):
     if not args:
         return ["-map", "0:v", "-an"]
     labels = "".join(f"[{role}]" for role in ("voice", "music") if story.get(role))
-    seconds = len(story["images"]) * story["seconds"]
+    seconds = sum(durations(story))
     streams.append(f"{labels}amix=inputs={len(streams)}:normalize=0:duration=longest,"
                    f"apad,atrim=duration={seconds}[mix]")
     return [*args, "-filter_complex", ";".join(streams), "-map", "0:v", "-map", "[mix]",
@@ -40,7 +44,7 @@ def render(story):
         for i,key in enumerate(story["images"]):
             photo = root/f"{i}.jpg"
             photo.write_bytes(storage.read(key))
-            frames = story["seconds"]*24
+            frames = durations(story)[i]*24
             filters = ("scale=1280:720:force_original_aspect_ratio=decrease,"
                        "pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,"
                        f"zoompan=z='1+0.05*on/{frames}':x='iw/2-iw/zoom/2':"
@@ -67,10 +71,10 @@ def render(story):
         info = streams[0]
         if story.get("voice") or story.get("music"):
             if len(streams) != 2 or streams[1]["codec_name"] != "aac" or abs(
-                    float(streams[1]["duration"]) - len(parts)*story["seconds"]) > 0.1:
+                    float(streams[1]["duration"]) - sum(durations(story))) > 0.1:
                 raise ValueError("Invalid soundtrack")
         if (info["width"],info["height"],info["codec_name"])!=(1280,720,"h264") or abs(
-                float(info["duration"])-len(parts)*story["seconds"])>0.1:
+                float(info["duration"])-sum(durations(story)))>0.1:
             raise ValueError("Invalid render")
         return (root/"out.mp4").read_bytes()
 

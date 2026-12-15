@@ -184,8 +184,8 @@ class Suite(unittest.TestCase):
         foreign = other.post("/api/assets",files={"file":("o.wav",wav,"audio/wav")}).json()["id"]
         project = c.post("/api/projects",json={"name":"Lake"}).json()["id"]
         data = dict(key=uid(),project=project,prompt="lake",images=[image,image],seconds=1,
-                    voice=track,music=track,captions=["မင်္ဂလာပါ", "Good morning"])
-        for change,code in [({"music":foreign},404),({"voice":image},422),
+                    voice=track,music=track,durations=[1,2],captions=["မင်္ဂလာပါ", "Good morning"])
+        for change,code in [({"durations":[1]},422),({"durations":[0,11]},422),({"music":foreign},404),({"voice":image},422),
                             ({"captions":["{bad}"]},422),({"captions":["x"]*3},422)]:
             self.assertEqual(c.post("/api/jobs",json={**data,**change}).status_code,code)
         self.assertEqual(c.get("/api/me").json()["reserved"],0)
