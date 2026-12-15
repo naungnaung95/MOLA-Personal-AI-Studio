@@ -1,7 +1,5 @@
 name: Cloud pilot
 on:
-  push:
-    branches: [feature/mola-2.0-rebuild]
   pull_request:
     branches: [main]
 permissions:

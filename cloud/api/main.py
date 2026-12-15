@@ -6,7 +6,7 @@ import hashlib
 import os
 import secrets
 from collections import defaultdict, deque
-from threading import Lock
+from threading import Lock, BoundedSemaphore
 
 from cryptography.exceptions import InvalidKey
 from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
@@ -96,7 +96,16 @@ def health(db=DB):
     return {"ok": True}
 
 
+# Limit concurrent 64 MiB Argon2 operations on the pilot host.
+hash_slots = BoundedSemaphore(2)
+
+
 def password_hash(password):
+    with hash_slots:
+        return derive_hash(password)
+
+
+def derive_hash(password):
     return Argon2id(salt=secrets.token_bytes(16), length=32, iterations=3,
                     lanes=2, memory_cost=65536).derive_phc_encoded(password.encode())
 
@@ -104,7 +113,8 @@ def password_hash(password):
 def check_password(row, password):
     require(row, 401)
     try:
-        Argon2id.verify_phc_encoded(password.encode(), row["password"])
+        with hash_slots:
+            Argon2id.verify_phc_encoded(password.encode(), row["password"])
     except InvalidKey:
         raise HTTPException(401, "Request denied") from None
 
@@ -118,13 +128,15 @@ class Confirm(Input):
 
 
 @app.post("/api/register")
-def register(data: Login, db=DB):
+def register(data: Login):
     owner = uid()
     code = secrets.token_urlsafe(32)
-    require(db.run("""INSERT INTO users(id,email,password,created,recovery_hash)
-        VALUES(:i,:e,:p,:n,:h) ON CONFLICT(email) DO NOTHING""",
-        i=owner,e=data.email.lower(),p=password_hash(data.password),n=now(),h=digest(code)).rowcount)
-    db.run("INSERT INTO wallets(owner) VALUES(:o)",o=owner)
+    encoded = password_hash(data.password)
+    with transaction() as db:
+        require(db.run("""INSERT INTO users(id,email,password,created,recovery_hash)
+            VALUES(:i,:e,:p,:n,:h) ON CONFLICT(email) DO NOTHING""",
+            i=owner,e=data.email.lower(),p=encoded,n=now(),h=digest(code)).rowcount)
+        db.run("INSERT INTO wallets(owner) VALUES(:o)",o=owner)
     return {"recovery": code}
 
 
@@ -153,12 +165,17 @@ def rotate(data: Confirm, user=USER, db=DB):
 
 
 @app.post("/api/login")
-def login(data: Login, response: Response, db=DB):
-    row = db.one("SELECT id,password FROM users WHERE email=:e AND suspended=0"+db.lock,
-                 e=data.email.lower())
-    check_password(row,data.password)
+def login(data: Login, response: Response):
+    with transaction() as db:
+        row = db.one("SELECT id,password FROM users WHERE email=:e AND suspended=0",
+                     e=data.email.lower())
+    check_password(row, data.password)
     token = secrets.token_urlsafe(32)
-    db.run("INSERT INTO sessions VALUES(:i,:o,:t,:x)",i=uid(),o=row["id"],t=digest(token),x=now()+43200)
+    with transaction() as db:
+        # A reset or suspension during verification invalidates the earlier read.
+        require(db.one("SELECT id FROM users WHERE id=:i AND password=:p AND suspended=0"+db.lock,
+                       i=row["id"], p=row["password"]), 401)
+        db.run("INSERT INTO sessions VALUES(:i,:o,:t,:x)",i=uid(),o=row["id"],t=digest(token),x=now()+43200)
     response.set_cookie("__Host-mola",token,max_age=43200,httponly=True,secure=True,samesite="strict")
     return {"ok": True}
 

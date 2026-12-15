@@ -270,3 +270,18 @@ class Suite(unittest.TestCase):
         for _ in range(2):
             self.assertEqual(sweep(), {"expired_sessions": 0, "wallet_mismatches": 1,
                                        "budget_mismatches": 1, "pending_invoices": 0})
+
+    def test_suspended_during_verification(self):
+        from unittest.mock import patch
+        from main import check_password
+
+        def suspend_after_check(row, password):
+            check_password(row, password)
+            with transaction() as d:
+                d.run("UPDATE users SET suspended=1 WHERE id=:i", i=row["id"])
+
+        with patch("main.check_password", suspend_after_check):
+            credentials = {"email": "a@example.org", "password": "local-test-phrase"}
+            self.assertEqual(self.a.post("/api/login", json=credentials).status_code, 401)
+        with transaction() as d:
+            self.assertEqual(d.one("SELECT count(*) AS n FROM sessions")["n"], 1)
