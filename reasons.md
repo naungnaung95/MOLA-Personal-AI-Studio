@@ -59,3 +59,5 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 22. Check financial totals without repairing them automatically. An incorrect automated adjustment could conceal the original discrepancy. The maintenance worker only receives the database connection. Use an optional host timer for backups to avoid giving an application container the Docker socket.
 
 23. Holding an exclusive SQLite transaction during Argon2 verification starved unrelated requests. Bound password work to two simultaneous calls per process and release database locks during registration hashing and login verification. Recheck suspension and password under lock to prevent a concurrent password reset or suspension from issuing a stale session. Run the cloud workflow on pull requests to avoid running the same build twice.
+
+24. A wrapping label can include the text of newly rendered options. Name the project combobox independently of its options. Reloading before the second assertion checks persistence beyond component state.

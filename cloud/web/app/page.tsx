@@ -126,7 +126,7 @@ export default function Home(){
       <p>1. Create a project. 2. Upload stills in Library. 3. Add and arrange your scenes.</p>
       <form onSubmit={submit("projects")}><label>Project name<input name="name" required/></label><button>Create project</button></form>
       <form onSubmit={submit("jobs")}><h2>Storyboard export</h2>
-        <label>Project<select name="project" required>{rows("projects").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>Project<select aria-label="Project" name="project" required>{rows("projects").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Character notes<select name="character"><option value="">None</option>{rows("characters").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Scene notes<textarea name="prompt" required/></label>
         <label>Add image · {scenes.length}/18
