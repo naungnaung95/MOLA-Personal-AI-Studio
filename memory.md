@@ -1,0 +1,72 @@
+# MOLA 2.0 DEVELOPMENT MEMORY
+
+## Current Project Status
+2026-12-15 • Transfer history from feature/mola-2.0-rebuild. No deployment or live data access.
+Upstream main 2273b530c8fd60f274c026e127dc8f574952c834. Local commits are transfer IDs. Cherry-picking creates new IDs.
+## Completed Tasks
+1. Inspected six commits, main, CI run 48796514059 (successful), Streamlit, dependencies, and 31 files. Verified downloaded blob hashes. Preserved original guide as PERSONAL.md and extended .gitignore. Legacy compile passed. Local snapshot only, no database backup. GitHub app denied branch creation (403). Owner selected bundle delivery. Next build API.
+
+2981a845dcc44ed2722704b582f301ce81ebf985 precedes this step.
+2. Added cloud/api schema.sql, Alembic env and revision, db.py, main.py, requirements and test_cloud.py. One local unittest passed (auth and CSRF). Package installation failed for SQLAlchemy. PostgreSQL pending. Next add projects and credit workflow.
+
+e7c9240c9a2396a601bb326895dcd81ac7e28656 precedes this step.
+3. Updated main.py and test_cloud.py, added storage.py. Two tests passed locally including proof validation, isolated downloads, role enforcement and duplicate approval. R2 pending. Next render jobs.
+
+1d2b100459b98edc91a02683feb030de4924014c precedes this step.
+4. Added worker.py. Updated main.py and test_cloud.py. Four tests passed, including two-scene H.264, download, duplicate enqueue, stale lease and refund. No AI motion. Next exercise budget.
+
+d1d6f14562409443a4a0313438ff040607f210d3 precedes this step.
+5. Added providers.py and extended test_cloud.py. Five tests passed locally covering timeout, duplicate suppression, hold, settlement and disabled ComfyPod. No network calls. Next web UI.
+
+201dadca629ffdfbe2c1ef5c31942c36de9a2fb4 precedes this step.
+6. Added cloud/web App Router pages, layout, style, PostCSS, TypeScript and package config. JSON parsing and node --check passed. npm install --offline failed ENOTCACHED. Build and browser pending. Next Compose and CI.
+
+e065ab45c89aa1d37dc94efd7c539844c79e7657 precedes this step.
+7. Added cloud Compose, Dockerfiles, ignores, Caddyfile, environment example, backup/restore scripts and .github/workflows/cloud.yml. Raised FastAPI floor. YAML parsed and both sh -n checks passed. No Docker binary or PostgreSQL server here. Next verify concurrency and document rollout.
+
+a28ee0c35f19661b8961ca615c915dab62ef0f8c precedes this step.
+8. Updated test_cloud.py and cloud.yml. Eight unittest cases passed with temporary SQLite and local FFmpeg. Fifteen simultaneous holds on ten credits accepted exactly ten. Bad password, isolation and suspension passed. Starlette warned about deprecated httpx TestClient support. Next operator guides.
+
+9114a36d61323ec2096110af299ef0a6160f7b50 precedes this step.
+9. Added cloud/costs.py. Synthetic arithmetic assertions passed for monthly cost, affordable volume and payer break-even. No supplier quote or revenue observed. Next package documentation.
+
+## Documentation
+10. Wrote Burmese README and eight English guides. Checked README links and git diff whitespace. Prior local commit d0819fd8242ee1aa9a8f07f38599167bd7bfc00b. The last commit containing this file can be found with git log -1 -- memory.md.
+## First transfer rehearsal
+11. Verified transfer through 4225199ca1b86fbb51b69e896b900d9d189a1f42 with git bundle verify and cherry-picked the range onto a fresh snapshot of the 31 upstream files. No tree differences. All eight tests passed again after import. This check updates memory.md only. Remote push and Cloud pilot CI remain pending.
+## Second development pass
+6fe0112d9a6e5a19bb550acfb42f2ab148b5c411 precedes this step.
+12. Updated cloud/api/{main,storage,worker,test_cloud}.py, Dockerfile, Caddyfile and cloud CI. Two targeted tests passed for WAV validation, access control, mixed AAC export and invalid captions. Visually checked a temporary Myanmar frame. No paid traffic. Next wire web controls.
+
+9e588b002156889daf0d81414810250b51768d23 precedes this step.
+13. Added cloud/web/app/story.ts and story.test.mjs. Updated web Dockerfile and page.tsx. Three Node tests passed. Babel transformed the TSX and story helper. Next build and browser unverified. Next account recovery.
+
+a5bb2d2fcc77cf3eb79740d3ecc901b5d2dcd839 precedes this step.
+14. Added migration 002 and updated main.py, test_cloud.py and page.tsx. SQLite recovery test and Babel transforms passed. Existing customers can rotate via Settings. PostgreSQL pending. Next test stack in CI.
+
+8fd76165b2814f60e86bf8278217f96b49d2f28f precedes this step.
+15. Added cloud/smoke.py and updated .github/workflows/cloud.yml for Caddy HTTPS, Chromium, registration, project persistence, logout and isolated restore. YAML, bash -n, compileall and all 11 SQLite tests passed. CI itself has not executed. Next revise guides and rehearse transfer.
+
+## Latest Task
+16. After c2ea1ed0b45f08ba881cc7d11ba7373b80ccd39e, updated README.md, docs/user-guide.md, docs/security.md, docs/database.md, reasons.md and this log. Reviewed guide links and transfer instructions. Branch feature/mola-2.0-rebuild, still local. Use git log -1 -- memory.md to resolve the containing transfer commit.
+## Files Created
+PERSONAL.md, memory.md, reasons.md, cloud/api, cloud/web, cloud infrastructure, cloud/costs.py, cloud.yml and docs/{architecture,database,security,deployment,ai-providers,cost-model,user-guide,troubleshooting}.md.
+## Files Modified
+Root README.md and .gitignore. Personal runtime files unchanged.
+## Tests Executed
+Legacy compile, API unittest suite, local FFmpeg and FFprobe, cost assertions, config parsing, shell syntax and README file links.
+## Test Results
+Unit tested and locally integration tested using SQLite, test accounts and filesystem. The latest run passed 11 backend tests and 3 Node helper tests. The earlier eight-test result is historical. No production verification. PostgreSQL, Docker, browser, R2, provider integration, audits, restore and new CI unverified.
+## Architecture Decisions
+See reasons.md for constraints and tradeoffs by step.
+## Known Problems
+Original offline handoff superseded by the GitHub log below. No live secrets or paid transport. No package lock generated. Setup uses one pilot plan and still-image scenes with optional sound and captions.
+## Security Considerations
+Use test data only. Resolve the launch gates in docs/security.md. Do not expose the pilot publicly.
+## Remaining Tasks
+Phases 1–7 partial pending target stack validation, email verification and assisted recovery, complete UI, editable resources, subscriptions and plan administration. Phases 8–9 adapters only. Phase 10 supports local stills with ordered scenes, WAV mix and caption overlays. AI motion, per-scene durations and advanced timeline editing remain outstanding. Phase 11 R2 testing, signed uploads and deletion pending. Phase 12 expand admin screens, notifications and reconciliation. Phases 13–15 CI, hardening, recovery, approved beta and load tests pending.
+## Next Action
+See the latest GitHub entry below. Earlier step IDs refer to the local rehearsal.
+
+## GitHub delivery • 2026-12-15
+17. v2/cloud-core starts from main 2273b530c8fd60f274c026e127dc8f574952c834. Confirmed the existing rebuild branch shares that base. Imported the API, migrations, worker and tests under cloud/api, PERSONAL.md, .gitignore and these two logs from local 12ef175. Re-ran python -m unittest -q (11 passed on SQLite with FFmpeg) and Node story helpers (3 passed). Docker and PostgreSQL unavailable locally. Next publish the web client and operator files.

@@ -31,3 +31,13 @@ __pycache__/
 *.jpg
 *.jpeg
 *.webp
+
+node_modules/
+.next/
+*.db
+.env.*
+!.env.example
+.pytest_cache/
+*.dump
+media/
+*.crt

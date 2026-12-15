@@ -1,0 +1,17 @@
+CREATE TABLE users(id UUID PRIMARY KEY,email TEXT UNIQUE NOT NULL,password TEXT NOT NULL,role TEXT NOT NULL DEFAULT 'customer' CHECK(role IN ('customer','admin')), suspended INTEGER NOT NULL DEFAULT 0,created BIGINT NOT NULL);
+CREATE TABLE sessions(id UUID PRIMARY KEY,owner UUID NOT NULL REFERENCES users,token TEXT UNIQUE NOT NULL,expires BIGINT NOT NULL);
+CREATE INDEX expiry ON sessions(expires);
+CREATE TABLE wallets(owner UUID PRIMARY KEY REFERENCES users,balance INTEGER NOT NULL DEFAULT 0,reserved INTEGER NOT NULL DEFAULT 0,CHECK(balance>=reserved AND reserved>=0));
+CREATE TABLE wallet_transactions(id UUID PRIMARY KEY,owner UUID NOT NULL REFERENCES users,event TEXT UNIQUE NOT NULL,delta INTEGER NOT NULL,held INTEGER NOT NULL,created BIGINT NOT NULL);
+CREATE TABLE assets(id UUID PRIMARY KEY,owner UUID NOT NULL REFERENCES users,kind TEXT NOT NULL,size BIGINT NOT NULL,created BIGINT NOT NULL,UNIQUE(owner,id));
+CREATE TABLE payments(id UUID PRIMARY KEY,owner UUID NOT NULL REFERENCES users,reference TEXT UNIQUE NOT NULL,proof UUID NOT NULL,credits INTEGER NOT NULL CHECK(credits>0),status TEXT DEFAULT 'pending',created BIGINT NOT NULL,FOREIGN KEY(owner,proof) REFERENCES assets(owner,id));
+CREATE TABLE projects(id UUID PRIMARY KEY,owner UUID NOT NULL REFERENCES users,name TEXT NOT NULL,created BIGINT NOT NULL,UNIQUE(owner,id));
+CREATE TABLE characters(id UUID PRIMARY KEY,owner UUID NOT NULL REFERENCES users,name TEXT NOT NULL,bible TEXT NOT NULL,portrait UUID,created BIGINT NOT NULL,UNIQUE(owner,id),FOREIGN KEY(owner,portrait) REFERENCES assets(owner,id));
+CREATE TABLE prompts(id UUID PRIMARY KEY,owner UUID NOT NULL REFERENCES users,project UUID NOT NULL,character_id UUID,body TEXT NOT NULL,created BIGINT NOT NULL,FOREIGN KEY(owner,project) REFERENCES projects(owner,id),FOREIGN KEY(owner,character_id) REFERENCES characters(owner,id),UNIQUE(owner,id));
+CREATE TABLE jobs(id UUID PRIMARY KEY,owner UUID NOT NULL REFERENCES users,prompt UUID NOT NULL,key_id TEXT NOT NULL,payload TEXT NOT NULL,status TEXT DEFAULT 'queued',attempts INTEGER DEFAULT 0,lease BIGINT DEFAULT 0,result UUID,created BIGINT NOT NULL,UNIQUE(owner,key_id),FOREIGN KEY(owner,prompt) REFERENCES prompts(owner,id),FOREIGN KEY(owner,result) REFERENCES assets(owner,id));
+CREATE INDEX ready ON jobs(status,lease,created);
+CREATE TABLE job_events(id UUID PRIMARY KEY,job UUID NOT NULL REFERENCES jobs,status TEXT NOT NULL,created BIGINT NOT NULL);
+CREATE TABLE audit_logs(id UUID PRIMARY KEY,actor UUID NOT NULL REFERENCES users,action TEXT NOT NULL,target UUID NOT NULL,created BIGINT NOT NULL);
+CREATE TABLE provider_budgets(month TEXT PRIMARY KEY,spent INTEGER DEFAULT 0 CHECK(spent>=0),reserved INTEGER DEFAULT 0 CHECK(reserved>=0));
+CREATE TABLE provider_requests(id UUID PRIMARY KEY,month TEXT NOT NULL REFERENCES provider_budgets,estimate INTEGER NOT NULL,external_id TEXT,status TEXT NOT NULL);
+CREATE TABLE provider_usage(id UUID PRIMARY KEY,request_id UUID UNIQUE NOT NULL REFERENCES provider_requests,cents INTEGER NOT NULL CHECK(cents>=0),created BIGINT NOT NULL);
