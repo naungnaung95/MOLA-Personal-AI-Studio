@@ -23,3 +23,18 @@ COMMIT;
 Refresh the operator session. Use a separate customer for the test payment.
 
 Run sh backup.sh and sh restore-check.sh data/NAME.dump from cloud/. Schedule the first via a protected host timer after verification. Encrypt off-host copies and back up media separately. A dump alone cannot restore assets. Stop with docker compose stop. Do not remove volumes. Public DNS, TLS, least privilege, monitoring, recovery drills and deployment authorization remain launch gates.
+
+## Daily database backup
+The optional systemd units assume a root-controlled checkout under /opt/mola with root-only access to cloud/.env and cloud/data. Never run a writable checkout as root. After a successful manual backup and isolated restore, install the units from cloud/ on the approved Docker host.
+
+```sh
+sudo install -m 0644 systemd/mola-backup.{service,timer} /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now mola-backup.timer
+systemctl list-timers mola-backup.timer
+sudo journalctl -u mola-backup.service
+```
+
+The timer runs at 03:00 UTC with up to ten minutes of jitter. Monitor free space, archive off-host and set a retention policy. No dumps are deleted automatically. Disable scheduling with sudo systemctl disable --now mola-backup.timer.
+
+The maintenance service runs hourly. Inspect docker compose logs maintenance for aggregate counts. A mismatch requires pausing new work and comparing ledger records against a verified snapshot. The service only removes expired sessions. It has no media volume or provider credentials and never adjusts balances or closes invoices.

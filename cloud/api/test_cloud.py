@@ -249,3 +249,24 @@ class Suite(unittest.TestCase):
             self.assertEqual(sum(pool.map(attempt, range(16))), 9)
         with transaction() as d:
             self.assertEqual(d.one("SELECT reserved FROM provider_budgets")["reserved"], 1800)
+
+    def test_maintenance(self):
+        from maintenance import sweep
+        from providers import reserve, reconcile
+        from db import uid
+        self.funded()
+        key = uid()
+        reserve(key, 75)
+        with transaction() as d:
+            d.run("UPDATE sessions SET expires=0 WHERE owner IN (SELECT id FROM users WHERE role='admin')")
+        self.assertEqual(sweep(), {"expired_sessions": 1, "wallet_mismatches": 0,
+                                   "budget_mismatches": 0, "pending_invoices": 1})
+        self.assertEqual(self.a.get("/api/me").status_code, 200)
+        reconcile(key, 62)
+        self.assertEqual(sweep()["budget_mismatches"], 0)
+        with transaction() as d:
+            d.run("UPDATE wallets SET balance=11 WHERE balance=10")
+            d.run("UPDATE provider_budgets SET spent=63")
+        for _ in range(2):
+            self.assertEqual(sweep(), {"expired_sessions": 0, "wallet_mismatches": 1,
+                                       "budget_mismatches": 1, "pending_invoices": 0})

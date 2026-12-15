@@ -1,7 +1,7 @@
 # MOLA 2.0 DEVELOPMENT MEMORY
 
 ## Current Project Status
-2026-12-15 • Transfer history from feature/mola-2.0-rebuild. No deployment or live data access.
+2026-12-15 • GitHub draft PR #1 from feature/mola-2.0-rebuild. Historical offline log follows. See the final entry for current results. No deployment or live data access.
 Upstream main 2273b530c8fd60f274c026e127dc8f574952c834. Local commits are transfer IDs. Cherry-picking creates new IDs.
 ## Completed Tasks
 1. Inspected six commits, main, CI run 48796514059 (successful), Streamlit, dependencies, and 31 files. Verified downloaded blob hashes. Preserved original guide as PERSONAL.md and extended .gitignore. Legacy compile passed. Local snapshot only, no database backup. GitHub app denied branch creation (403). Owner selected bundle delivery. Next build API.
@@ -47,7 +47,7 @@ a5bb2d2fcc77cf3eb79740d3ecc901b5d2dcd839 precedes this step.
 8fd76165b2814f60e86bf8278217f96b49d2f28f precedes this step.
 15. Added cloud/smoke.py and updated .github/workflows/cloud.yml for Caddy HTTPS, Chromium, registration, project persistence, logout and isolated restore. YAML, bash -n, compileall and all 11 SQLite tests passed. CI itself has not executed. Next revise guides and rehearse transfer.
 
-## Latest Task
+## Offline handoff
 16. After c2ea1ed0b45f08ba881cc7d11ba7373b80ccd39e, updated README.md, docs/user-guide.md, docs/security.md, docs/database.md, reasons.md and this log. Reviewed guide links and transfer instructions. Branch feature/mola-2.0-rebuild, still local. Use git log -1 -- memory.md to resolve the containing transfer commit.
 ## Files Created
 PERSONAL.md, memory.md, reasons.md, cloud/api, cloud/web, cloud infrastructure, cloud/costs.py, cloud.yml and docs/{architecture,database,security,deployment,ai-providers,cost-model,user-guide,troubleshooting}.md.
@@ -64,7 +64,7 @@ Original offline handoff superseded by the GitHub log below. No live secrets or 
 ## Security Considerations
 Use test data only. Resolve the launch gates in docs/security.md. Do not expose the pilot publicly.
 ## Remaining Tasks
-Phases 1–7 partial pending target stack validation, email verification and assisted recovery, complete UI, editable resources, subscriptions and plan administration. Phases 8–9 adapters only. Phase 10 supports local stills with ordered scenes, WAV mix and caption overlays. AI motion, per-scene durations and advanced timeline editing remain outstanding. Phase 11 R2 testing, signed uploads and deletion pending. Phase 12 expand admin screens, notifications and reconciliation. Phases 13–15 CI, hardening, recovery, approved beta and load tests pending.
+Phases 1–7 partial pending target stack validation, email verification and assisted recovery, complete UI, editable resources, subscriptions and plan administration. Phases 8–9 adapters only. Phase 10 supports local stills with ordered scenes, WAV mix and caption overlays. AI motion and advanced timeline editing remain outstanding. Phase 11 R2 testing, signed uploads and deletion pending. Phase 12 expand admin screens, notifications and reconciliation. Phases 13–15 CI, hardening, recovery, approved beta and load tests pending.
 ## Next Action
 See the latest GitHub entry below. Earlier step IDs refer to the local rehearsal.
 
@@ -78,3 +78,8 @@ See the latest GitHub entry below. Earlier step IDs refer to the local rehearsal
 20. v2/scene-timing follows integration 0ebce7a45836a7bb1cbc8f537805e9589b0821f9. Changed API main.py, worker.py, test_cloud.py, web app/page.tsx, story.ts, story.test.mjs, README and user guide. Bound timing and captions to each scene. All 11 backend tests passed including unequal lengths with mixed audio, rejected invalid durations and the legacy payload. Four Node tests passed. Playwright Babel transformed TSX and TS. No workflow runs returned for the integration SHA. Next add invoice review.
 
 21. v2/invoice-review follows 8cc0d23f6bd8e64d1dfacdbe6a0363a58634c1b0. Updated cloud/api/{main,providers,test_cloud}.py, web app/page.tsx, README and docs/ai-providers.md. Admin can settle confirmed costs and view usage. 13 backend tests passed locally, including 16 concurrent requests, unauthorized and duplicate settlement, overrun recording and audit. Babel transforms passed. No billable calls. Next integrate and verify the PR diff.
+
+## Latest Task
+22. v2/maintenance follows 10a74ab3dbca7a0d3b620bad76c1da8f41fdb3a1, integrated through a fast-forward on feature/mola-2.0-rebuild. Opened draft PR #1. Confirmed the 45-path diff and exact Git tree match at that revision. Original CI run 49565429272 passed. Cloud run 49565429380 was still installing packages at last inspection.
+
+Added cloud/api/maintenance.py and cloud/systemd/mola-backup.{timer,service}. Updated cloud/compose.yaml, cloud/api/test_cloud.py, docs/deployment.md, README and these logs. The new worker expires stale sessions and checks ledger totals hourly. The optional timer is not installed. Local unittest passed 14/14. Compose YAML parsed. Calendar and unit syntax passed with recursive dependency checks excluded. Full systemd verification could not resolve docker.service here. Next verify latest GitHub Actions, including PostgreSQL, the browser and isolated restore. No production verification.

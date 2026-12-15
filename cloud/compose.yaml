@@ -37,6 +37,12 @@ services:
     healthcheck:
       test: ["CMD","python","-c","import urllib.request as u; u.urlopen('http://localhost:8000/api/health')"]
       interval: 15s
+  maintenance:
+    <<: *app
+    command: ["python","maintenance.py"]
+    volumes: []
+    environment:
+      DATABASE_URL: postgresql+psycopg://mola:${POSTGRES_PASSWORD:?required}@postgres/mola
   render_worker:
     <<: *app
     command: ["python","worker.py"]

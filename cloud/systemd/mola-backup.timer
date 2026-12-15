@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the MOLA pilot database backup daily
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
