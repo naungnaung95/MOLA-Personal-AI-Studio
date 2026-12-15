@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up the MOLA pilot database
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/mola/cloud
+ExecStart=/bin/sh /opt/mola/cloud/backup.sh
+UMask=0077
+TimeoutStartSec=30min

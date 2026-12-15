@@ -1,0 +1,65 @@
+# MOLA engineering decisions
+
+## 1. Preserve the Personal Edition
+The existing Streamlit app reads local SQLite files and contacts ComfyUI directly. Running it as a multi-user service could mix customer data. The cloud code has a separate build context, database and storage. The existing root commands remain available. A snapshot tag lets the owner apply only the change commits to real GitHub history.
+
+## Add cloud schema and cookie authentication
+Argon2id uses a fresh salt for each account. Only session digests enter the database. The browser must use HTTPS and send the expected origin and custom header. A single transaction per operation lets errors roll back associated writes. SQLite is an explicit offline test fixture. PostgreSQL locks need separate verification.
+
+## Add private images, projects and manual credit review
+A server-defined demo pack prevents clients choosing a credit amount. Locking pending payments serializes reviews. Unique ledger events protect against duplicate credits. Re-encoding images removes metadata and rejects invalid input. The API mediates uploads so validation precedes storage.
+
+## Lease storyboard jobs and validate 720p exports
+A job holds one demo credit until FFprobe verifies the output. Attempt numbers fence stale workers. The renderer uses generated paths and bounded subprocess calls. A failed third attempt releases the hold. This retry policy applies only to local rendering.
+
+## Reserve fal estimates before adapter calls
+Integer cents avoid rounding. A committed hold survives a network timeout, so replay cannot silently bill twice with the same key. The provisional $2 per-request limit and $18 hold preserve headroom. No paid adapter is exposed through HTTP until model, consent, and billing tests pass.
+
+## Connect Next.js studio and payment review to FastAPI
+A same-origin API keeps cookies out of browser JavaScript. Shared screens combine related tasks for the pilot. Polling refreshes export and balance data without a persistent socket. The interface explicitly labels mock payments and static output.
+
+## Add loopback Compose deployment and cloud CI
+Publishing only loopback HTTPS keeps an unverified beta private. A migration container serializes startup. Restore checks target a fresh database. CI repeats tests on PostgreSQL because SQLite serializes writers differently.
+
+## Exercise credit contention and session revocation
+Concurrent spending needs a test separate from sequential retries. PostgreSQL tests require explicit opt-in and a dedicated test database because they truncate fixtures.
+
+## Model pilot costs with explicit inputs
+Decimal arithmetic and user-supplied prices separate current quotes from fixed policy. The model distinguishes paying users from registrations and counts total exported minutes.
+
+## Document the pilot and transfer changes
+The Burmese guide separates the tested still-image workflow from future generation. The English log records scope, failures and checks. The transfer bundle uses a snapshot tag because direct Git cloning failed TLS validation. Cherry-picking only the changes after that tag preserves actual upstream history and existing file modes. Never push the synthetic snapshot branch directly.
+
+## Mix PCM voice and music and burn Unicode scene captions
+Rebuilding PCM removes extraneous metadata and avoids accepting arbitrary codecs. All tracks must belong to the customer. Caption text goes into a temporary file. Filter options and filenames remain server-controlled. FFprobe verifies audio length against the picture.
+
+## Add scene ordering, soundtrack controls and admin views
+Scenes can repeat an image and move independently of upload time. Caption lines correspond to timeline positions. The account suspension and review controls call existing protected routes. The offline budget view reports recorded values only.
+
+## Support single-use recovery codes and revoke sessions on reset
+A 256-bit code avoids sending credentials by email during the pilot. Only the digest persists. Row locks serialize sign-in and reset. Reset revokes sessions and replaces the code. Losing both the password and code requires a separately verified support process.
+
+## Exercise HTTPS registration and restore in cloud CI
+Testing the assembled stack catches routing, cookie and TLS errors that TestClient cannot see. A disposable browser home trusts only the local test certificate authority in addition to normal roots. The restore goes into a fresh verification database.
+
+## Keep one cumulative bundle
+The feature branch was absent on GitHub. A complete range covers new imports and the first bundle tip identifies the exact upgrade boundary for existing local work. Always apply the range onto the real repository so GitHub history and legacy file modes survive.
+
+## GitHub delivery
+17. Branch from the real Personal Edition commit to preserve history. Group the API with its migrations and tests so a reviewer can run the local suite without installing the browser stack.
+
+18. Keep the studio behind a loopback HTTPS proxy so the pilot can exercise secure cookies without making a publicly accessible service.
+
+19. Run PostgreSQL and the browser on disposable CI runners. SQLite cannot validate PostgreSQL row locks or proxy TLS.
+
+20. Each occurrence of a repeated image has independent timing and text. Preserve older payload serialization so retries still match stored idempotency keys. Sum the same durations for audio, video and output validation.
+
+21. Use the same transaction for the confirmed invoice, release of the hold and audit record. A timeout gives no evidence of zero cost. Record overruns even above the estimate so later requests see actual spend.
+
+22. Check financial totals without repairing them automatically. An incorrect automated adjustment could conceal the original discrepancy. The maintenance worker only receives the database connection. Use an optional host timer for backups to avoid giving an application container the Docker socket.
+
+23. Holding an exclusive SQLite transaction during Argon2 verification starved unrelated requests. Bound password work to two simultaneous calls per process and release database locks during registration hashing and login verification. Recheck suspension and password under lock to prevent a concurrent password reset or suspension from issuing a stale session. Run the cloud workflow on pull requests to avoid running the same build twice.
+
+24. A wrapping label can include the text of newly rendered options. Name the project combobox independently of its options. Reloading before the second assertion checks persistence beyond component state.
+
+25. Keep the tested pilot isolated from Personal Edition and retain the branch history in a merge commit. The successful restore used a disposable database. It does not establish recovery of remote media or validate production infrastructure.

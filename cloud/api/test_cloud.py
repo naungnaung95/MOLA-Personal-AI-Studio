@@ -1,0 +1,287 @@
+import os
+import tempfile
+import unittest
+from fastapi.testclient import TestClient
+from db import schema, transaction, url
+from main import app, attempts
+
+origin = "https://localhost"
+
+
+class Suite(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        os.environ.update(MOLA_TEST_DB=self.temp.name+"/test.db",ORIGIN=origin,MEDIA=self.temp.name)
+        attempts.clear()
+        with transaction() as d:
+            if url:
+                if not url.endswith("/mola_test") or os.getenv("MOLA_DISPOSABLE_TEST") != "yes":
+                    raise RuntimeError("Test requires a disposable mola_test DB")
+                d.run("TRUNCATE users,provider_budgets CASCADE")
+            else:
+                d.conn.executescript(schema())
+                d.run("ALTER TABLE users ADD COLUMN recovery_hash TEXT")
+        self.a = self.account("a")
+
+    def account(self,name):
+        c = TestClient(app, base_url=origin,headers={"Origin":origin,"X-Mola":"1"})
+        data = dict(email=name+"@example.org",password="local-test-phrase")
+        assert c.post("/api/register",json=data).is_success
+        assert c.post("/api/login",json=data).is_success
+        return c
+
+    def test_session(self):
+        c = self.a
+        self.assertEqual(c.get("/api/me").json()["role"],"customer")
+        self.assertEqual(c.post("/api/logout",headers={"Origin":"https://other.test"}).status_code,403)
+        self.assertTrue(c.post("/api/logout").is_success)
+        self.assertEqual(c.get("/api/me").status_code,401)
+
+    def funded(self):
+        from PIL import Image
+        from io import BytesIO
+        data = BytesIO()
+        Image.new("RGB",(64,64),"blue").save(data,"PNG")
+        c = self.a
+        key = c.post("/api/assets",files={"file":("a.png",data.getvalue(),"image/png")}).json()["id"]
+        payment = c.post("/api/payments",json={"reference":"Test001","proof":key}).json()["id"]
+        route = "/api/admin/payment/"+payment+"?approve=true"
+        assert c.post(route).status_code==403
+        b = self.account("b")
+        assert b.get("/api/assets/"+key).status_code==404
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin' WHERE email='b@example.org'")
+        assert b.post(route).is_success
+        assert b.post(route).status_code==409
+        assert c.get("/api/me").json()["balance"]==10
+        return key
+
+    def test_payment(self):
+        self.funded()
+        self.assertEqual(self.a.post("/api/assets",files={"file":("x.png",b"bad","image/png")}).status_code,422)
+
+    def enqueue(self):
+        from db import uid
+        key = self.funded()
+        project = self.a.post("/api/projects",json={"name":"test"}).json()["id"]
+        data = dict(key=uid(),project=project,prompt="morning",images=[key,key],seconds=1)
+        first = self.a.post("/api/jobs",json=data).json()["id"]
+        assert self.a.post("/api/jobs",json=data).json()["id"]==first
+        assert self.a.get("/api/me").json()["reserved"]==1
+
+    def test_render(self):
+        from worker import tick
+        self.enqueue()
+        self.assertTrue(tick())
+        job = self.a.get("/api/studio").json()["jobs"][0]
+        self.assertEqual(job["status"],"complete")
+        self.assertEqual(self.a.get("/api/assets/"+job["result"]).content[4:8],b"ftyp")
+        self.assertEqual(self.a.get("/api/me").json()["balance"],9)
+
+    def test_recovery(self):
+        from worker import claim,finish
+        self.enqueue()
+        stale = claim()
+        self.assertIsNone(claim())
+        with transaction() as d:
+            d.run("UPDATE jobs SET lease=0")
+        row = claim()
+        finish(stale,b"stale")
+        finish(row,None)
+        finish(claim(),None)
+        self.assertIsNone(claim())
+        me = self.a.get("/api/me").json()
+        self.assertEqual((me["balance"],me["reserved"]),(10,0))
+
+    def test_budget(self):
+        from db import uid
+        from providers import reserve,reconcile,ComfyPod,FalQueue
+        from unittest.mock import Mock
+        transport = Mock()
+        transport.post.side_effect = TimeoutError
+        key = uid()
+        with self.assertRaises(PermissionError):
+            ComfyPod(transport).submit({})
+        with self.assertRaises(TimeoutError):
+            FalQueue(transport).submit(key,"clouds",200)
+        with self.assertRaises(ValueError):
+            FalQueue(transport).submit(key,"clouds",200)
+        self.assertEqual(transport.post.call_count,1)
+        for _ in range(8):
+            reserve(uid(),200)
+        with self.assertRaises(ValueError):
+            reserve(uid(),1)
+        reconcile(key,199)
+        reserve(uid(),200)
+        with self.assertRaises(ValueError):
+            reconcile(key,0)
+        with transaction() as d:
+            b = d.one("SELECT * FROM provider_budgets")
+            self.assertEqual(b["spent"]+b["reserved"],1999)
+
+    def test_concurrent_reservations(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from main import credit, HTTPException
+        key = self.funded()
+        owner = self.a.get("/api/me").json()["id"]
+
+        def spend(i):
+            try:
+                with transaction() as d:
+                    credit(d,owner,"reserve:"+str(i),0,1)
+                return 1
+            except HTTPException:
+                return 0
+
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            self.assertEqual(sum(pool.map(spend,range(15))),10)
+        self.assertEqual(self.a.get("/api/me").json()["reserved"],10)
+        self.assertTrue(self.a.get("/api/assets/"+key).is_success)
+
+    def test_suspension_and_character_isolation(self):
+        c = self.account("other")
+        item = c.post("/api/characters",json={"name":"Sara","bible":"red scarf"})
+        self.assertTrue(item.is_success)
+        self.assertEqual(self.a.get("/api/studio").json()["characters"],[])
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin' WHERE email='a@example.org'")
+        key = c.get("/api/me").json()["id"]
+        self.assertTrue(self.a.post("/api/admin/suspend/"+key+"?block=true").is_success)
+        self.assertEqual(c.get("/api/studio").status_code,401)
+
+    def test_bad_password(self):
+        data = {"email":"a@example.org","password":"different-passphrase"}
+        self.assertEqual(self.a.post("/api/login",json=data).status_code,401)
+
+    def wav(self, rate=16000, duration=1):
+        import wave
+        from io import BytesIO
+        buffer = BytesIO()
+        with wave.open(buffer, "wb") as stream:
+            stream.setparams((1, 2, rate, 0, "NONE", "uncompressed"))
+            stream.writeframes(b"\x00\x10\x00\xf0" * (rate * duration // 2))
+        return buffer.getvalue()
+
+    def test_audio_validation(self):
+        from storage import wav_bytes
+        for bad in (b"not audio", self.wav()[:-4], self.wav(8000,181), self.wav(5000)):
+            with self.assertRaises(ValueError):
+                wav_bytes(bad)
+        response = self.a.post("/api/assets", files={"file":("x.wav", b"bad", "audio/wav")})
+        self.assertEqual(response.status_code,422)
+
+    def test_captioned_mix(self):
+        from worker import tick
+        from db import uid
+        image = self.funded()
+        c = self.a
+        wav = self.wav()
+        track = c.post("/api/assets",files={"file":("v.wav",wav,"audio/wav")}).json()["id"]
+        self.assertEqual(c.get("/api/assets/"+track).content,wav)
+        other = self.account("outsider")
+        self.assertEqual(other.get("/api/assets/"+track).status_code,404)
+        foreign = other.post("/api/assets",files={"file":("o.wav",wav,"audio/wav")}).json()["id"]
+        project = c.post("/api/projects",json={"name":"Lake"}).json()["id"]
+        data = dict(key=uid(),project=project,prompt="lake",images=[image,image],seconds=1,
+                    voice=track,music=track,durations=[1,2],captions=["မင်္ဂလာပါ", "Good morning"])
+        for change,code in [({"durations":[1]},422),({"durations":[0,11]},422),({"music":foreign},404),({"voice":image},422),
+                            ({"captions":["{bad}"]},422),({"captions":["x"]*3},422)]:
+            self.assertEqual(c.post("/api/jobs",json={**data,**change}).status_code,code)
+        self.assertEqual(c.get("/api/me").json()["reserved"],0)
+        self.assertTrue(c.post("/api/jobs",json=data).is_success)
+        self.assertTrue(tick())
+        self.assertEqual(c.get("/api/studio").json()["jobs"][0]["status"],"complete")
+
+    def test_reset_revokes_sessions_and_rotates_code(self):
+        c = self.a
+        first = c.post("/api/recovery",json={"password":"local-test-phrase"}).json()["recovery"]
+        login = {"email":"a@example.org","password":"new-account-phrase"}
+        payload = {**login,"code":first}
+        with transaction() as d:
+            stored = d.one("SELECT recovery_hash FROM users")["recovery_hash"]
+            self.assertNotEqual(stored,first)
+        self.assertEqual(c.post("/api/reset",json={**payload,"code":"b"*43}).status_code,401)
+        self.assertEqual(c.get("/api/me").status_code,200)
+        next_code = c.post("/api/reset",json=payload).json()["recovery"]
+        self.assertNotEqual(first,next_code)
+        self.assertEqual(c.get("/api/me").status_code,401)
+        self.assertEqual(c.post("/api/reset",json=payload).status_code,401)
+        self.assertEqual(c.post("/api/login",json={**login,"password":"local-test-phrase"}).status_code,401)
+        self.assertTrue(c.post("/api/login",json=login).is_success)
+        self.assertNotIn("recovery", c.get("/api/me").text)
+
+    def test_invoice_review(self):
+        from db import uid
+        from providers import reserve
+        key = uid()
+        reserve(key, 150)
+        route = "/api/admin/reconcile/" + key
+        invoice = {"cents": 170, "confirmed": True}
+        self.assertEqual(self.a.post(route, json=invoice).status_code, 403)
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin' WHERE email='a@example.org'")
+        for invalid in ({"confirmed": False}, {"cents": -1}, {"cents": True}):
+            self.assertEqual(self.a.post(route, json={**invoice, **invalid}).status_code, 422)
+        self.assertEqual(self.a.get("/api/admin").json()["unsettled"][0]["id"], key)
+        self.assertEqual(self.a.post(route, json=invoice).status_code, 200)
+        self.assertEqual(self.a.post(route, json=invoice).status_code, 409)
+        info = self.a.get("/api/admin").json()
+        self.assertEqual(info["unsettled"], [])
+        self.assertEqual(info["usage"][0]["cents"], 170)
+        self.assertEqual(info["budgets"][0]["reserved"], 0)
+        self.assertEqual(info["budgets"][0]["spent"], 170)
+        self.assertEqual([a["target"] for a in info["audit"] if a["action"] == "provider invoice settled"], [key])
+
+    def test_concurrent_provider_budget(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from db import uid
+        from providers import reserve
+
+        def attempt(_):
+            try:
+                reserve(uid(), 200)
+                return True
+            except ValueError:
+                return False
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            self.assertEqual(sum(pool.map(attempt, range(16))), 9)
+        with transaction() as d:
+            self.assertEqual(d.one("SELECT reserved FROM provider_budgets")["reserved"], 1800)
+
+    def test_maintenance(self):
+        from maintenance import sweep
+        from providers import reserve, reconcile
+        from db import uid
+        self.funded()
+        key = uid()
+        reserve(key, 75)
+        with transaction() as d:
+            d.run("UPDATE sessions SET expires=0 WHERE owner IN (SELECT id FROM users WHERE role='admin')")
+        self.assertEqual(sweep(), {"expired_sessions": 1, "wallet_mismatches": 0,
+                                   "budget_mismatches": 0, "pending_invoices": 1})
+        self.assertEqual(self.a.get("/api/me").status_code, 200)
+        reconcile(key, 62)
+        self.assertEqual(sweep()["budget_mismatches"], 0)
+        with transaction() as d:
+            d.run("UPDATE wallets SET balance=11 WHERE balance=10")
+            d.run("UPDATE provider_budgets SET spent=63")
+        for _ in range(2):
+            self.assertEqual(sweep(), {"expired_sessions": 0, "wallet_mismatches": 1,
+                                       "budget_mismatches": 1, "pending_invoices": 0})
+
+    def test_suspended_during_verification(self):
+        from unittest.mock import patch
+        from main import check_password
+
+        def suspend_after_check(row, password):
+            check_password(row, password)
+            with transaction() as d:
+                d.run("UPDATE users SET suspended=1 WHERE id=:i", i=row["id"])
+
+        with patch("main.check_password", suspend_after_check):
+            credentials = {"email": "a@example.org", "password": "local-test-phrase"}
+            self.assertEqual(self.a.post("/api/login", json=credentials).status_code, 401)
+        with transaction() as d:
+            self.assertEqual(d.one("SELECT count(*) AS n FROM sessions")["n"], 1)

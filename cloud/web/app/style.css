@@ -1,0 +1,18 @@
+@import "tailwindcss";
+body{background:linear-gradient(140deg,#edf9ff,#f7fbff);color:#123759;font:16px/1.6 system-ui;min-height:100vh}
+aside{background:white;padding:2rem;min-width:220px}
+strong{color:#006aa6;letter-spacing:.14em}
+nav{display:flex;flex-wrap:wrap;margin:2rem 0;gap:.5rem}
+@media(min-width:768px){nav{flex-direction:column}}
+main{max-width:850px;width:100%;padding:clamp(1rem,5vw,4rem);margin:auto;overflow-wrap:anywhere}
+.welcome{max-width:650px}
+h1{font-weight:750;letter-spacing:-.05em;font-size:clamp(2.6rem,6vw,4rem);line-height:1.08;margin:1.2rem 0}
+h2{font-size:1.4rem;font-weight:650}
+form,article{background:white;padding:1.4rem;border-radius:20px;margin:1rem 0;border:1px solid #d6ecfa;box-shadow:0 6px 22px #16437107}
+input,textarea,select{display:block;width:100%;padding:.6rem;margin:.3rem 0 1rem;border:1px solid #a6c9dc;border-radius:10px}
+button{background:#006fac;border-radius:10px;color:white;padding:.6rem 1rem;cursor:pointer;margin:.3rem}
+button.light,nav button{background:#f0f8ff;color:#154b70}
+button:hover,button[aria-current=true]{background:#064773;color:white}
+button:disabled{opacity:.5;cursor:default}
+a{text-decoration:underline;color:#006899}
+p,header{color:#45647c;margin:.65rem 0}

@@ -1,0 +1,410 @@
+import storage
+from fastapi import UploadFile
+from fastapi.responses import FileResponse, RedirectResponse
+from uuid import UUID
+import hashlib
+import os
+import secrets
+from collections import defaultdict, deque
+from threading import Lock, BoundedSemaphore
+
+from cryptography.exceptions import InvalidKey
+from cryptography.hazmat.primitives.kdf.argon2 import Argon2id
+from fastapi import FastAPI, HTTPException, Request, Response, Depends
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, Field, ConfigDict
+from db import now, uid, transaction
+
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+attempts = defaultdict(deque)
+mutex = Lock()
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request, exc):
+    return JSONResponse({"detail":"Check the submitted fields"}, 422)
+
+
+@app.middleware("http")
+async def guard(req: Request, call_next):
+    if req.method != "GET":
+        if req.headers.get("origin") != os.environ["ORIGIN"] or req.headers.get("x-mola") != "1":
+            return JSONResponse({"detail":"Origin rejected"}, 403)
+        ip = req.client.host
+        with mutex:
+            bucket = attempts[ip]
+            while bucket and bucket[0] <= now()-60:
+                bucket.popleft()
+            if len(bucket) >= 40:
+                return JSONResponse({"detail":"Try later"}, 429)
+            bucket.append(now())
+    response = await call_next(req)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def require(ok, status=409):
+    if not ok:
+        raise HTTPException(status, "Request denied")
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def database():
+    with transaction() as db:
+        yield db
+
+
+DB = Depends(database, scope="function")
+
+
+def current(req: Request, db=DB):
+    user = db.one("""SELECT u.id,u.email,u.role FROM users u JOIN sessions s ON s.owner=u.id
+        WHERE s.token=:t AND s.expires>:n AND u.suspended=0""" + db.lock,
+        t=digest(req.cookies.get("__Host-mola","")), n=now())
+    require(user, 401)
+    return user
+
+
+USER = Depends(current, scope="function")
+
+
+def admin(user=USER):
+    require(user["role"]=="admin", 403)
+    return user
+
+
+ADMIN = Depends(admin, scope="function")
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
+
+
+class Login(Input):
+    email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=254)
+    password: str = Field(min_length=12, max_length=128)
+
+
+@app.get("/api/health")
+def health(db=DB):
+    db.run("SELECT id FROM users LIMIT 1")
+    return {"ok": True}
+
+
+# Limit concurrent 64 MiB Argon2 operations on the pilot host.
+hash_slots = BoundedSemaphore(2)
+
+
+def password_hash(password):
+    with hash_slots:
+        return derive_hash(password)
+
+
+def derive_hash(password):
+    return Argon2id(salt=secrets.token_bytes(16), length=32, iterations=3,
+                    lanes=2, memory_cost=65536).derive_phc_encoded(password.encode())
+
+
+def check_password(row, password):
+    require(row, 401)
+    try:
+        with hash_slots:
+            Argon2id.verify_phc_encoded(password.encode(), row["password"])
+    except InvalidKey:
+        raise HTTPException(401, "Request denied") from None
+
+
+class Reset(Login):
+    code: str = Field(pattern=r"^[a-zA-Z0-9_-]{43}$")
+
+
+class Confirm(Input):
+    password: str = Field(min_length=12, max_length=128)
+
+
+@app.post("/api/register")
+def register(data: Login):
+    owner = uid()
+    code = secrets.token_urlsafe(32)
+    encoded = password_hash(data.password)
+    with transaction() as db:
+        require(db.run("""INSERT INTO users(id,email,password,created,recovery_hash)
+            VALUES(:i,:e,:p,:n,:h) ON CONFLICT(email) DO NOTHING""",
+            i=owner,e=data.email.lower(),p=encoded,n=now(),h=digest(code)).rowcount)
+        db.run("INSERT INTO wallets(owner) VALUES(:o)",o=owner)
+    return {"recovery": code}
+
+
+@app.post("/api/reset")
+def reset(data: Reset, db=DB):
+    row = db.one("SELECT id,recovery_hash FROM users WHERE email=:e AND suspended=0"+db.lock,
+                 e=data.email.lower())
+    actual = (row or {}).get("recovery_hash") or "0"*64
+    require(secrets.compare_digest(actual, digest(data.code)), 401)
+    replacement = secrets.token_urlsafe(32)
+    db.run("UPDATE users SET password=:p,recovery_hash=:h WHERE id=:i",
+           i=row["id"],p=password_hash(data.password),h=digest(replacement))
+    db.run("DELETE FROM sessions WHERE owner=:o",o=row["id"])
+    audit(db,row,"password reset",row["id"])
+    return {"recovery": replacement}
+
+
+@app.post("/api/recovery")
+def rotate(data: Confirm, user=USER, db=DB):
+    row = db.one("SELECT password FROM users WHERE id=:i",i=user["id"])
+    check_password(row,data.password)
+    code = secrets.token_urlsafe(32)
+    db.run("UPDATE users SET recovery_hash=:h WHERE id=:i",h=digest(code),i=user["id"])
+    audit(db,user,"rotate recovery code",user["id"])
+    return {"recovery":code}
+
+
+@app.post("/api/login")
+def login(data: Login, response: Response):
+    with transaction() as db:
+        row = db.one("SELECT id,password FROM users WHERE email=:e AND suspended=0",
+                     e=data.email.lower())
+    check_password(row, data.password)
+    token = secrets.token_urlsafe(32)
+    with transaction() as db:
+        # A reset or suspension during verification invalidates the earlier read.
+        require(db.one("SELECT id FROM users WHERE id=:i AND password=:p AND suspended=0"+db.lock,
+                       i=row["id"], p=row["password"]), 401)
+        db.run("INSERT INTO sessions VALUES(:i,:o,:t,:x)",i=uid(),o=row["id"],t=digest(token),x=now()+43200)
+    response.set_cookie("__Host-mola",token,max_age=43200,httponly=True,secure=True,samesite="strict")
+    return {"ok": True}
+
+
+@app.post("/api/logout")
+def logout(req: Request, response: Response, user=USER, db=DB):
+    db.run("DELETE FROM sessions WHERE token=:t",t=digest(req.cookies["__Host-mola"]))
+    response.delete_cookie("__Host-mola",secure=True,httponly=True)
+    return {"ok": True}
+
+
+@app.get("/api/me")
+def me(user=USER,db=DB):
+    return {**user,**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
+
+
+def owned(db, table, key, owner):
+    # Table names are internal constants.
+    item = db.one(f"SELECT * FROM {table} WHERE id=:i AND owner=:o",i=str(key),o=owner)
+    require(item,404)
+    return item
+
+
+def audit(db,user,action,target):
+    db.run("INSERT INTO audit_logs VALUES(:i,:o,:a,:t,:n)",
+           i=uid(),o=user["id"],a=action,t=str(target),n=now())
+
+
+@app.get("/api/studio")
+def studio(user=USER,db=DB):
+    return {table:db.rows(f"SELECT * FROM {table} WHERE owner=:o ORDER BY created DESC LIMIT 100",
+                         o=user["id"]) for table in
+            ("projects","characters","prompts","jobs","assets","payments","wallet_transactions")}
+
+
+class Name(Input):
+    name: str = Field(min_length=1,max_length=100,pattern=r"\S")
+
+
+@app.post("/api/projects")
+def project(data: Name,user=USER,db=DB):
+    key = uid()
+    db.run("INSERT INTO projects VALUES(:i,:o,:s,:n)",i=key,o=user["id"],s=data.name,n=now())
+    return {"id":key}
+
+
+class Character(Name):
+    bible: str = Field(min_length=1,max_length=4000)
+    portrait: UUID | None = None
+
+
+@app.post("/api/characters")
+def character(data: Character,user=USER,db=DB):
+    key = uid()
+    portrait = str(data.portrait) if data.portrait else None
+    if portrait:
+        require(owned(db,"assets",portrait,user["id"])["kind"]=="image",422)
+    db.run("INSERT INTO characters VALUES(:i,:o,:s,:b,:p,:n)",
+           i=key,o=user["id"],s=data.name,b=data.bible,p=portrait,n=now())
+    return {"id":key}
+
+
+def store_asset(db,owner,kind,data):
+    total = db.one("SELECT COALESCE(SUM(size),0) AS used FROM assets WHERE owner=:o",o=owner)
+    require(total["used"]+len(data)<=500_000_000,413)
+    key = uid()
+    db.run("INSERT INTO assets VALUES(:i,:o,:k,:s,:n)",i=key,o=owner,k=kind,s=len(data),n=now())
+    storage.put(key,data)
+    return key
+
+
+@app.post("/api/assets")
+def upload(file: UploadFile,user=USER,db=DB):
+    if file.content_type in {"audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave"}:
+        audio = file.file.read(36_000_001)
+        require(len(audio) <= 36_000_000, 413)
+        try:
+            wav = storage.wav_bytes(audio)
+        except ValueError:
+            raise HTTPException(422, "Use a 16-bit PCM WAV up to three minutes") from None
+        return {"id": store_asset(db, user["id"], "audio", wav)}
+    data = file.file.read(5_000_001)
+    require(len(data)<=5_000_000,413)
+    try:
+        clean = storage.image_bytes(data,file.content_type)
+    except ValueError:
+        raise HTTPException(422,"Invalid image") from None
+    return {"id":store_asset(db,user["id"],"image",clean)}
+
+
+def download(item):
+    key = item["id"]
+    if storage.remote():
+        return RedirectResponse(storage.signed(key))
+    return FileResponse(storage.path(key),filename=key+{"video":".mp4","audio":".wav","image":".jpg"}[item["kind"]])
+
+
+@app.get("/api/assets/{key}")
+def asset(key: UUID,user=USER,db=DB):
+    return download(owned(db,"assets",key,user["id"]))
+
+
+def credit(db,owner,event,delta,held):
+    require(db.run("""UPDATE wallets SET balance=balance+:d,reserved=reserved+:h
+        WHERE owner=:o AND balance+:d>=reserved+:h AND reserved+:h>=0""",
+        o=owner,d=delta,h=held).rowcount)
+    db.run("INSERT INTO wallet_transactions VALUES(:i,:o,:e,:d,:h,:n)",
+           i=uid(),o=owner,e=event,d=delta,h=held,n=now())
+
+
+class Payment(Input):
+    reference: str = Field(min_length=4,max_length=64,pattern="^[a-zA-Z0-9-]+$")
+    proof: UUID
+
+
+@app.post("/api/payments")
+def payment(data: Payment,user=USER,db=DB):
+    require(owned(db,"assets",data.proof,user["id"])["kind"]=="image")
+    key = uid()
+    require(db.run("""INSERT INTO payments(id,owner,reference,proof,credits,created)
+        VALUES(:i,:o,:r,:p,10,:n) ON CONFLICT(reference) DO NOTHING""",
+        i=key,o=user["id"],r=data.reference.upper(),p=str(data.proof),n=now()).rowcount)
+    audit(db,user,"submitted",key)
+    return {"id":key}
+
+
+@app.get("/api/admin")
+def overview(user=ADMIN,db=DB):
+    return {"users":db.rows("SELECT id,email,role,suspended FROM users ORDER BY created DESC LIMIT 100"),
+            "payments":db.rows("SELECT * FROM payments WHERE status='pending'"),
+            "jobs":db.rows("SELECT id,status,attempts FROM jobs ORDER BY created DESC LIMIT 100"),
+            "unsettled":db.rows("SELECT * FROM provider_requests WHERE status != 'closed' ORDER BY month,id LIMIT 100"),
+            "usage":db.rows("SELECT * FROM provider_usage ORDER BY created DESC LIMIT 100"),
+            "budgets":db.rows("SELECT * FROM provider_budgets ORDER BY month DESC LIMIT 12"),
+            "audit":db.rows("SELECT * FROM audit_logs ORDER BY created DESC LIMIT 100")}
+
+
+class Invoice(Input):
+    cents: int = Field(strict=True, ge=0, le=1_000_000)
+    confirmed: bool = Field(strict=True)
+
+
+@app.post("/api/admin/reconcile/{key}")
+def reconcile_invoice(key: UUID, data: Invoice, user=ADMIN, db=DB):
+    from providers import settle
+    require(data.confirmed, 422)
+    try:
+        settle(db, str(key), data.cents)
+    except ValueError:
+        raise HTTPException(409, "Missing or already reconciled request") from None
+    audit(db, user, "provider invoice settled", key)
+    return {"ok": True}
+
+
+@app.get("/api/admin/proof/{key}")
+def proof(key: UUID,user=ADMIN,db=DB):
+    row = db.one("SELECT a.* FROM assets a JOIN payments p ON p.proof=a.id WHERE p.id=:i",i=str(key))
+    require(row,404)
+    audit(db,user,"read proof",key)
+    return download(row)
+
+
+@app.post("/api/admin/payment/{key}")
+def review(key: UUID,approve: bool,user=ADMIN,db=DB):
+    row = db.one("SELECT * FROM payments WHERE id=:i AND status='pending'"+db.lock,i=str(key))
+    require(row and row["owner"]!=user["id"])
+    status = "approved" if approve else "rejected"
+    db.run("UPDATE payments SET status=:s WHERE id=:i",s=status,i=str(key))
+    if approve:
+        credit(db,row["owner"],"approved:"+str(key),row["credits"],0)
+    audit(db,user,status,key)
+    return {"status":status}
+
+
+@app.post("/api/admin/suspend/{key}")
+def suspend(key: UUID,block: bool,user=ADMIN,db=DB):
+    require(db.run("UPDATE users SET suspended=:b WHERE id=:i AND role='customer'",
+                   b=int(block),i=str(key)).rowcount)
+    if block:
+        db.run("DELETE FROM sessions WHERE owner=:i",i=str(key))
+    audit(db,user,"suspend" if block else "restore",key)
+    return {"ok":True}
+
+
+class Story(Input):
+    voice: UUID | None = None
+    music: UUID | None = None
+    captions: list[str] = Field(default_factory=list, max_length=18)
+    project: UUID
+    character: UUID | None = None
+    prompt: str = Field(min_length=1,max_length=3000)
+    images: list[UUID] = Field(min_length=1,max_length=18)
+    seconds: int = Field(ge=1,le=10)
+    durations: list[int] | None = Field(default=None, max_length=18)
+    key: UUID
+
+
+def event(db,key,status):
+    db.run("INSERT INTO job_events VALUES(:i,:j,:s,:n)",i=uid(),j=key,s=status,n=now())
+
+
+@app.post("/api/jobs")
+def queue(data: Story,user=USER,db=DB):
+    owner = user["id"]
+    if data.durations is not None:
+        require(len(data.durations) == len(data.images)
+                and all(1 <= n <= 10 for n in data.durations), 422)
+    payload = data.model_dump_json(exclude={"durations"} if data.durations is None else set())
+    previous = db.one("SELECT id,payload FROM jobs WHERE owner=:o AND key_id=:k",o=owner,k=str(data.key))
+    if previous:
+        require(previous["payload"]==payload)
+        return {"id":previous["id"]}
+    owned(db,"projects",data.project,owner)
+    if data.character:
+        owned(db,"characters",data.character,owner)
+    require(len(data.captions) <= len(data.images), 422)
+    for line in data.captions:
+        require(len(line) <= 80 and (not line or line.isprintable())
+                and not set(line).intersection("{}" + chr(92)), 422)
+    for track in (data.voice, data.music):
+        if track:
+            require(owned(db, "assets", track, owner)["kind"] == "audio", 422)
+    for image in data.images:
+        require(owned(db,"assets",image,owner)["kind"]=="image")
+    key,prompt = uid(),uid()
+    credit(db,owner,"reserve:"+key,0,1)
+    db.run("INSERT INTO prompts VALUES(:i,:o,:p,:c,:b,:n)",i=prompt,o=owner,p=str(data.project),
+           c=str(data.character) if data.character else None,b=data.prompt,n=now())
+    db.run("""INSERT INTO jobs(id,owner,prompt,key_id,payload,created)
+              VALUES(:i,:o,:p,:k,:v,:n)""",i=key,o=owner,p=prompt,k=str(data.key),v=payload,n=now())
+    event(db,key,"queued")
+    return {"id":key}
