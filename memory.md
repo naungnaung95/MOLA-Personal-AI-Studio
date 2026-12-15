@@ -1,7 +1,7 @@
 # MOLA 2.0 DEVELOPMENT MEMORY
 
 ## Current Project Status
-2026-12-15 • GitHub draft PR #1 from feature/mola-2.0-rebuild. Historical offline log follows. See the final entry for current results. No deployment or live data access.
+2026-12-15 • GitHub PR #1 from feature/mola-2.0-rebuild targets main. Owner approved merging the private pilot after successful checks. Historical offline log follows. See the final entry for current results. No deployment or live data access.
 Upstream main 2273b530c8fd60f274c026e127dc8f574952c834. Local commits are transfer IDs. Cherry-picking creates new IDs.
 ## Completed Tasks
 1. Inspected six commits, main, CI run 48796514059 (successful), Streamlit, dependencies, and 31 files. Verified downloaded blob hashes. Preserved original guide as PERSONAL.md and extended .gitignore. Legacy compile passed. Local snapshot only, no database backup. GitHub app denied branch creation (403). Owner selected bundle delivery. Next build API.
@@ -79,7 +79,7 @@ See the latest GitHub entry below. Earlier step IDs refer to the local rehearsal
 
 21. v2/invoice-review follows 8cc0d23f6bd8e64d1dfacdbe6a0363a58634c1b0. Updated cloud/api/{main,providers,test_cloud}.py, web app/page.tsx, README and docs/ai-providers.md. Admin can settle confirmed costs and view usage. 13 backend tests passed locally, including 16 concurrent requests, unauthorized and duplicate settlement, overrun recording and audit. Babel transforms passed. No billable calls. Next integrate and verify the PR diff.
 
-## Latest Task
+## Operations and QA
 22. v2/maintenance follows 10a74ab3dbca7a0d3b620bad76c1da8f41fdb3a1, integrated through a fast-forward on feature/mola-2.0-rebuild. Opened draft PR #1. Confirmed the 45-path diff and exact Git tree match at that revision. Original CI run 49565429272 passed. Cloud run 49565429380 was still installing packages at last inspection.
 
 Added cloud/api/maintenance.py and cloud/systemd/mola-backup.{timer,service}. Updated cloud/compose.yaml, cloud/api/test_cloud.py, docs/deployment.md, README and these logs. The new worker expires stale sessions and checks ledger totals hourly. The optional timer is not installed. Local unittest passed 14/14. Compose YAML parsed. Calendar and unit syntax passed with recursive dependency checks excluded. Full systemd verification could not resolve docker.service here. Next verify latest GitHub Actions, including PostgreSQL, the browser and isolated restore. No production verification.
@@ -87,3 +87,14 @@ Added cloud/api/maintenance.py and cloud/systemd/mola-backup.{timer,service}. Up
 23. v2/account-load follows cf66c63aa01c4475d2e68187e7829a500b20d5f9. At that SHA the Personal CI and PostgreSQL test step passed, Docker verification was pending. Local full-length test issued 15 duplicate submissions, observed one hold, and downloaded a 180-second 1280×720 H.264 file with 4,320 frames. Temporary files removed. First SQLite isolation rehearsal passed 10 accounts then hit a lock during growth to 100. Updated cloud/api/main.py and test_cloud.py and added rehearse.py. Rerun passed all 15 tests and 10/100 customer isolation with ten worker threads. Updated README and cloud.yml to avoid redundant push and PR runs. Next inspect PR checks and await owner approval. This is an in-process rehearsal, not a capacity guarantee.
 
 24. v2/browser-check follows dcd92627b4c4849826a9e5fa5d548eb08ae04124. Run 49565858310 on cf66c63 passed Ruff and 14 tests each in SQLite and PostgreSQL, built the containers and reached authenticated project creation. Browser lookup failed on the exact wrapping label, so restore was skipped. Changed cloud/web/app/page.tsx and cloud/smoke.py to name the project control explicitly, check its role and verify persistence after reload. Python compile and Babel transforms passed. Await new Actions result.
+
+
+## Latest Task
+25. On feature/mola-2.0-rebuild, verified 220afcc6f328e3d1d2640778d6f6e18c6d6a6fe2 against the exact local Git tree. PR #1 contains eight implementation commits and 49 changed paths with no deleted files. This documentation update changes memory.md and reasons.md only. Use git log -1 -- memory.md for its containing SHA and PR #1 for the final merge SHA.
+
+- Implemented for private testing. Personal Edition remains available. No live data migration.
+- Unit tested. Four Node helper tests passed. GitHub CI 49566640973 passed.
+- Integration tested. Cloud run 49566641046 passed Ruff, 15 SQLite tests, PostgreSQL migrations and 15 PostgreSQL tests, Docker Compose build, HTTPS browser registration, login, project persistence after reload, sign-out, backup and isolated restore. This supersedes earlier pending and failed results.
+- Production verified. No. Real fal generation, authorized RunPod and ComfyUI processing, R2 permissions, billing, full security and operational readiness remain unverified. Multi-plan subscriptions, provider-to-render orchestration and the complete set of customer and admin pages remain incomplete.
+
+Next action after the owner-approved pilot merge is to validate private staging storage, review dependencies and complete offline provider orchestration before requesting any paid integration run. Check PR #1 for the final checks on the documentation revision. No deployment authorized.
