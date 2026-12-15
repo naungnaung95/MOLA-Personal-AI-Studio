@@ -47,3 +47,5 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 
 ## GitHub delivery
 17. Branch from the real Personal Edition commit to preserve history. Group the API with its migrations and tests so a reviewer can run the local suite without installing the browser stack.
+
+18. Keep the studio behind a loopback HTTPS proxy so the pilot can exercise secure cookies without making a publicly accessible service.

@@ -1,0 +1,16 @@
+{$SITE} {
+    request_body {
+        max_size 37MB
+    }
+    header {
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+        X-Content-Type-Options nosniff
+    }
+    handle /api/* {
+        reverse_proxy backend:8000
+    }
+    handle {
+        reverse_proxy frontend:3000
+    }
+}

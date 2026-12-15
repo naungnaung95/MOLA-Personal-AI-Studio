@@ -70,3 +70,5 @@ See the latest GitHub entry below. Earlier step IDs refer to the local rehearsal
 
 ## GitHub delivery • 2026-12-15
 17. v2/cloud-core starts from main 2273b530c8fd60f274c026e127dc8f574952c834. Confirmed the existing rebuild branch shares that base. Imported the API, migrations, worker and tests under cloud/api, PERSONAL.md, .gitignore and these two logs from local 12ef175. Re-ran python -m unittest -q (11 passed on SQLite with FFmpeg) and Node story helpers (3 passed). Docker and PostgreSQL unavailable locally. Next publish the web client and operator files.
+
+18. v2/studio builds on 8e95076b8fe87d111c41cc1dd463d86514724e06. Confirmed 18 intended core paths on GitHub with no deletions. Added cloud/web, Compose, Caddy, backup and restore scripts, smoke.py, costs.py, environment template, docs and Burmese README. Python compile, YAML parsing, both shell syntax checks and three Node helper tests passed. Next test publishing workflow permissions. Browser and container execution pending.

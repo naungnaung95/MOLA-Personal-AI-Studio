@@ -1,0 +1,57 @@
+name: mola-cloud
+x-app: &app
+  build: ./api
+  environment:
+    DATABASE_URL: postgresql+psycopg://mola:${POSTGRES_PASSWORD:?use a random hex password}@postgres/mola
+    MEDIA: /media-store
+    ORIGIN: https://${SITE:-localhost}
+    R2_BUCKET: ${R2_BUCKET:-}
+    R2_ENDPOINT: ${R2_ENDPOINT:-}
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+  volumes: [media:/media-store]
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+  restart: unless-stopped
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: mola
+      POSTGRES_DB: mola
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U mola -d mola"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+  migrate:
+    <<: *app
+    command: ["alembic","upgrade","head"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: "no"
+  backend:
+    <<: *app
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request as u; u.urlopen('http://localhost:8000/api/health')"]
+      interval: 15s
+  render_worker:
+    <<: *app
+    command: ["python","worker.py"]
+  frontend:
+    build: ./web
+    restart: unless-stopped
+  caddy:
+    image: caddy:2-alpine
+    ports: ["127.0.0.1:443:443"]
+    environment:
+      SITE: ${SITE:-localhost}
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro,certs:/data]
+    depends_on: [backend,frontend]
+    restart: unless-stopped
+volumes:
+  db: {}
+  media: {}
+  certs: {}

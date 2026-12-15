@@ -1,0 +1,6 @@
+# Pilot economics
+Target $100 gross monthly revenue with ten payers, or $10 per payer. A hundred registrations do not imply a hundred subscriptions. No revenue or profit has been observed.
+
+Run python cloud/costs.py FIXED OTHER FAL GENERATIONS MINUTES --users 10 --revenue 100. Use USD. FIXED includes VPS, database, base storage, domain amortization, backups, monitoring and maintenance. OTHER is incremental GPU time, rendering, storage, transfer and payment fees per generation. FAL is the measured upper unit cost. MINUTES is total monthly exported duration. The calculator assumes one billable call per generation and a constant usage mix. Subtract direct delivery costs from revenue and divide by revenue for gross margin. Including overhead gives a separate operating estimate.
+
+For a price comparison only, [Wan 2.6](https://fal.ai/models/wan/v2.6/image-to-video) listed $0.10 per second at 720p and [Pika v2.2](https://fal.ai/models/fal-ai/pika/v2.2/image-to-video) listed $0.20 per five seconds at 720p. That gives $0.50 versus $0.20 for five seconds, or 36 versus 90 clips at $18 before retries and other costs. Neither quote prices the Wan 2.2 adapter. Recheck at purchase. No RunPod or VPS quote assumed.

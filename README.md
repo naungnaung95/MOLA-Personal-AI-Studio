@@ -1,176 +1,82 @@
-# Personal AI Studio
+# MOLA 2.0 • ဗီဒီယိုဖန်တီးရေး စမ်းသပ်စနစ်
 
-[![CI](https://github.com/YOUR_ORG/personal-ai-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_ORG/personal-ai-studio/actions/workflows/ci.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+MOLA ကို လူ ၁၀ ဦးဖြင့် စတင်စမ်းသပ်ပြီး ကုန်ကျစရိတ်နှင့် စက်စွမ်းဆောင်ရည်ကို တိုင်းတာရန် တည်ဆောက်နေပါသည်။ လက်ရှိတွင် ဓာတ်ပုံများကို အစဉ်လိုက်ပြသသည့် ဗီဒီယို ထုတ်နိုင်ပါသည်။ **အများပြည်သူသုံး ဝန်ဆောင်မှုအဖြစ် မဖွင့်ရသေးပါ။ ငွေအစစ် မလွှဲပါနှင့်။**
 
-A community-oriented, self-hosted AI video and audio studio. Run the control panel on a Windows/Linux laptop and use your own RunPod GPU for ComfyUI generation.
+မူလတစ်ကိုယ်ရေသုံးစနစ်အတွက် [မူလလမ်းညွှန်](PERSONAL.md) ကိုကြည့်ပါ။ မူလ SQLite ဒေတာကို စနစ်သစ်ထဲ မရွှေ့ထားပါ။
 
-**Default deployment profile**
-- Local control panel: Streamlit on your own computer (integrated GPU supported; 8GB RAM recommended minimum)
-- Cloud rendering: RunPod Pod + ComfyUI (all AI inference is cloud-side; no local NVIDIA GPU/CUDA required)
-- Suggested GPU: RTX A5000 24GB where available
-- Persistent Network Volume: **40GB**, mounted at `/workspace`
-- Video model: Wan 2.2 TI2V 5B (T2V and I2V)
-- Audio: optional ACE-Step and F5-TTS, installed separately
-- Assembly: FFmpeg
-- Character continuity: reference image + fixed Character Bible + chained scene keyframes
+## လက်ရှိ အသုံးပြုနိုင်သည့် လုပ်ဆောင်ချက်များ
 
-> This repository is community software, not a hosted service. Every user supplies and pays for their own GPU, storage, network transfer and any third-party services. Model weights are not bundled.
+- အကောင့်ဖွင့်ခြင်း၊ ဝင်ခြင်း၊ ထွက်ခြင်း၊ စီမံကိန်းနှင့် ဇာတ်ကောင်မှတ်စုများ သိမ်းခြင်း။
+- ပုံတင်ခြင်း၊ စမ်းသပ်ငွေလွှဲအထောက်အထား တင်ခြင်းနှင့် အုပ်ချုပ်သူက စစ်ဆေးခြင်း။
+- အတည်ပြုလျှင် စမ်းသပ်ခရက်ဒစ် ၁၀ ရပါမည်။ ဗီဒီယိုတစ်ခုအတွက် ၁ ခရက်ဒစ်ကို ကြိုဖယ်ထားပြီး အောင်မြင်မှ ဖြတ်ပါသည်။ သုံးကြိမ်အထိ မအောင်မြင်လျှင် ပြန်လွှတ်ပေးပါသည်။
+- ပုံ ၁ မှ ၁၈ ပုံအထိ ရွေးနိုင်ပြီး တစ်ပုံလျှင် ၁ မှ ၁၀ စက္ကန့်အထိ ပြသနိုင်ပါသည်။ အများဆုံး ၃ မိနစ် ဖြစ်ပါသည်။
 
-## What it does
+နောက်ကွယ်စနစ်ကို ယာယီဒေတာဘေ့စ်ဖြင့် စမ်းသပ်ပြီးပါပြီ။ PostgreSQL၊ ဝက်ဘ်မျက်နှာပြင်၊ Docker နှင့် R2 တို့ကို တွဲဖက်စမ်းသပ်ရန် ကျန်ပါသည်။
 
-- Submit a ComfyUI API-format workflow from a local browser UI.
-- Upload a reference image for image-to-video workflows.
-- Track ComfyUI job status and download generated outputs.
-- Keep reusable character descriptions and prompt guidance.
-- Track GPU session hours and estimated cost locally.
-- Provide RunPod installation scripts and optional Docker deployment for the local controller.
+## ဗီဒီယိုအရည်အသွေးနှင့် ဇာတ်ကောင်ပုံစံ
 
-## Important limitations
+FFmpeg က ပုံကို ဖြည်းဖြည်းချဲ့၍ အဝင်အထွက် မှိန်ပေးပြီး အသံပါသော သို့မဟုတ် အသံမပါသော 1280 × 720 H.264 MP4 ထုတ်ပေးပါသည်။ မူလပုံဝါးလျှင် 720p ထုတ်ရုံဖြင့် အသေးစိတ် ပြန်မရပါ။ ပုံချဲ့ခြင်းဖြင့် ဇာတ်ကောင်ကိုယ်တိုင် လှုပ်ရှားလာမည် မဟုတ်ပါ။
 
-1. **Character identity is not guaranteed to be pixel-perfect.** Wan TI2V image conditioning and chaining scene keyframes can improve continuity, but faces and clothing can drift. Stronger consistency may require a compatible character LoRA or a dedicated identity/reference-conditioning workflow. Verify compatibility with the exact model and ComfyUI nodes before use.
-2. The repository does not include model weights or a universal ComfyUI workflow JSON. ComfyUI workflow node IDs and input names vary by workflow/version. Export the official Wan 2.2 TI2V 5B workflow using **Save (API Format)** and configure the node IDs in the UI.
-3. A 15-second result is assembled from three 5-second scenes. Rendering time varies substantially with GPU, model settings, resolution, offloading and queue state. Benchmark before promising a monthly output quota.
-4. The default target is 720p final export. The model may generate at a nearby supported resolution, then FFmpeg fits/pads or crops to the selected output dimensions. Upscaling resolution does not recreate missing detail.
-5. The Streamlit app is a personal/community starter, not a hardened multi-user SaaS. Do not expose it or ComfyUI publicly without authentication, TLS, rate limits and access controls.
+ဇာတ်ကောင်အမည်၊ မျက်နှာပုံ၊ ဆံပင်၊ အဝတ်အစား၊ အသံနှင့် စရိုက်ကို မှတ်သားထားနိုင်ပါသည်။ လက်ရှိတွင် စာသားညွှန်ကြားချက်နှင့် ဇာတ်ကောင်မှတ်စုများကို သိမ်းထားရုံသာ ဖြစ်ပါသည်။ နောက်ပိုင်း AI သုံးလျှင်လည်း အခန်းတိုင်းတွင် မျက်နှာနှင့် ဝတ်စုံ တစ်ပုံစံတည်းဖြစ်မည်ဟု အာမမခံနိုင်ပါ။
 
-## Architecture
+## AI စနစ်များနှင့် ကုန်ကျစရိတ်
 
-```text
-┌──────────────────────────────────────────────┐
-│ Laptop / Desktop                             │
-│ Streamlit UI · prompts · local cost ledger   │
-└──────────────────────┬───────────────────────┘
-                       │ HTTPS / private tunnel
-                       ▼
-┌──────────────────────────────────────────────┐
-│ RunPod Pod                                   │
-│ ComfyUI API · Wan 2.2 TI2V 5B · FFmpeg       │
-│ Optional: ACE-Step / F5-TTS (sequentially)  │
-│ Network Volume: 40GB mounted at /workspace  │
-└──────────────────────┬───────────────────────┘
-                       │ generated files
-                       ▼
-                Local downloads/
-```
+| စနစ် | အားသာချက် | သတိထားရန် |
+|---|---|---|
+| fal.ai | ကိုယ်ပိုင် GPU ထိန်းသိမ်းရန် မလိုပါ | အသုံးပြုမှုအလိုက် ကျသင့်ပြီး ပြင်ပသို့ အချက်အလက် ပို့ရနိုင်ပါသည် |
+| RunPod နှင့် ComfyUI | မော်ဒယ်နှင့် လုပ်ငန်းစဉ်ကို ကိုယ်တိုင်ရွေးနိုင်ပါသည် | GPU ဖွင့်ထားချိန်နှင့် သိုလှောင်ခကို စောင့်ကြည့်ရပါမည် |
 
-## Repository layout
+လက်ရှိတွင် နှစ်မျိုးစလုံး ပိတ်ထားပါသည်။ fal အတွက် လစဉ် ဒေါ်လာ ၂၀ သတ်မှတ်ထားပြီး ၁၈ ဒေါ်လာရောက်လျှင် တောင်းဆိုမှုအသစ်များ ရပ်ရန် စမ်းသပ်ထားပါသည်။ ပြင်ပငွေစာရင်း နောက်ကျခြင်းကြောင့် အမှန်တကယ် ကုန်ကျငွေကို အာမမခံနိုင်ပါ။ RunPod အတွက် သီးခြားဘတ်ဂျက် လိုပါသည်။ [ကုန်ကျစရိတ်တွက်နည်း](docs/cost-model.md)
 
-```text
-personal-ai-studio/
-├── app.py
-├── requirements.txt
-├── .env.example
-├── .gitignore
-├── Dockerfile
-├── compose.yaml
-├── LICENSE
-├── SECURITY.md
-├── CONTRIBUTING.md
-├── CODE_OF_CONDUCT.md
-├── README.md
-├── prompts/
-│   ├── character_bible.template.txt
-│   └── character_scene_workflow.md
-├── runpod/
-│   ├── install_wan22.sh
-│   ├── install_audio_optional.sh
-│   ├── extract_last_frame.sh
-│   └── render_15s_720p.sh
-├── docs/
-│   ├── windows-setup.md
-│   ├── runpod-setup.md
-│   ├── workflows.md
-│   ├── character-consistency.md
-│   └── budget.md
-└── .github/
-    ├── ISSUE_TEMPLATE/
-    ├── PULL_REQUEST_TEMPLATE.md
-    └── workflows/ci.yml
-```
+## တပ်ဆင်ခြင်းနှင့် ပြင်ဆင်ခြင်း
 
-## Quick start — Windows
+Docker Compose ပါသော စမ်းသပ်စက်တွင် အောက်ပါအတိုင်း လုပ်ပါ။
 
-1. Install Python 3.11 x64: https://www.python.org/downloads/
-2. Extract or clone this repository.
-3. Open PowerShell in the repository folder.
-4. Run:
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-Copy-Item .env.example .env
-streamlit run app.py
-```
-
-5. Open `http://127.0.0.1:8501`.
-6. Configure your ComfyUI URL in the sidebar. Prefer an SSH tunnel or another private connection instead of an unauthenticated public ComfyUI endpoint.
-
-Windows-specific details: [docs/windows-setup.md](docs/windows-setup.md).
-
-## Quick start — Docker
-
-Docker runs the **local control panel only**. It does not run Wan or use the laptop RTX 3050 for model inference.
-
-```bash
+```sh
+cd cloud
 cp .env.example .env
-docker compose up --build
+openssl rand -hex 32
 ```
 
-Open `http://localhost:8501`.
+ထွက်လာသောတန်ဖိုးကို မိမိစက်ရှိ .env ဖိုင်၏ POSTGRES_PASSWORD နေရာတွင်သာ ထည့်ပါ။ SITE ကို localhost အဖြစ်ထားပါ။ R2 မသုံးသေးလျှင် ကျန်နေရာများကို အလွတ်ထားပါ။
 
-Do not publish port 8501 to the public internet without adding authentication and TLS.
+```sh
+docker compose up -d --build
+docker compose ps
+```
 
-## RunPod setup
+[တပ်ဆင်နည်း](docs/deployment.md) အတိုင်း စမ်းသပ်စက်ရှိ Caddy လက်မှတ်ကို စစ်ဆေးပြီး https://localhost သို့ဝင်ပါ။ မူလစနစ်နှင့် မရောရန် cloud ဖိုင်တွဲထဲမှသာ အထက်ပါအမိန့်များကို သုံးပါ။
 
-See [docs/runpod-setup.md](docs/runpod-setup.md). Summary:
+## အသုံးပြုနည်း
 
-- Create a Pod with a compatible GPU (suggested: RTX A5000 24GB if available).
-- Attach a **40GB Network Volume** at `/workspace`.
-- Expose ComfyUI port 8188 only through a protected/private route.
-- Install ComfyUI and the Wan 2.2 TI2V 5B model files.
-- Load the official Wan 2.2 workflow in ComfyUI and export it as API format.
-- Configure prompt/image node IDs in the local app.
-- Stop the Pod when finished; stopping the Pod does not remove Network Volume storage charges.
+၁။ Register မှ အကောင့်ဖွင့်ပြီး တစ်ကြိမ်သာ ပြသမည့် အကောင့်ပြန်ယူရန်ကုဒ်ကို လုံခြုံစွာ သိမ်းပါ။ ပြီးလျှင် Sign in မှ ပြန်ဝင်ပြီး Studio တွင် စီမံကိန်းအမည် ထည့်ပါ။
 
-RunPod GPU availability and prices vary by region and time. Check the live console before deployment.
+၂။ Library မှ JPEG သို့မဟုတ် PNG ပုံများ တင်ပါ။ တစ်ပုံလျှင် ၅ MB ထက် မကျော်ရပါ။
 
-## Character consistency workflow
+၃။ Wallet တွင် စမ်းသပ်နံပါတ်နှင့် နမူနာပုံတင်ပါ။ သီးခြားအုပ်ချုပ်သူက Review မှ အတည်ပြုပါမည်။
 
-1. Upload one clear character reference image.
-2. Fill in `prompts/character_bible.template.txt` with stable identity details.
-3. Use the same Character Bible text for every scene.
-4. Scene 1 uses the original reference image as I2V input.
-5. Extract the final frame of Scene 1 and use it as Scene 2's I2V input.
-6. Repeat for Scene 3.
-7. Review every scene for face/clothing drift. If drift is visible, regenerate from the original reference or a better matching keyframe.
+၄။ Studio တွင် ပုံများထည့်ပြီး Earlier နှင့် Later ဖြင့် အစီအစဉ်ပြောင်းပါ။ ပုံတစ်ပုံအတွက် စာတန်းတစ်ကြောင်းစီ ရေးပါ။ စာတန်းမလိုသည့်နေရာတွင် တစ်ကြောင်းလွတ်ထားပါ။ ပုံအစီအစဉ်ပြောင်းလျှင် စာတန်းများကို ပြန်စစ်ပါ။
 
-Detailed guide: [docs/character-consistency.md](docs/character-consistency.md).
+၅။ နောက်ခံတေးသံနှင့် စကားပြောသံကို ထည့်လိုလျှင် Library မှ 16-bit PCM WAV ဖိုင်များ တင်ပါ။ တစ်ဖိုင်လျှင် ၃ မိနစ်နှင့် ၃၆ MB ထက် မကျော်ရပါ။ Studio ၌ Voice-over နှင့် Music ကို ရွေးပါ။ အသံနှစ်ခုလုံးကို အစမှ ဖွင့်ပြီး ဗီဒီယိုဆုံးချိန်တွင် ဖြတ်ပါမည်။
 
-## Audio
+၆။ ကြာချိန်သတ်မှတ်ပြီး Export နှိပ်ပါ။ History တွင် ပြီးဆုံးလျှင် MP4 ကို ဒေါင်းလုဒ်လုပ်ပါ။
 
-Audio is optional and runs on the cloud Pod, not the 8GB laptop:
-- ACE-Step for music generation.
-- F5-TTS for speech synthesis.
+## အကောင့်ပြန်ယူနည်း
 
-Install and run them separately from video generation to avoid competing for VRAM. Burmese speech quality must be tested; do not assume a model supports Burmese well. See [docs/runpod-setup.md](docs/runpod-setup.md).
+စကားဝှက်မေ့သွားလျှင် Forgot password? ကိုနှိပ်ပြီး အီးမေးလ်လိပ်စာ၊ သိမ်းထားသည့်ကုဒ်နှင့် စကားဝှက်အသစ် ထည့်ပါ။ ကုဒ်ဟောင်းကို နောက်တစ်ကြိမ် သုံးမရတော့ပါ။ ကုဒ်အသစ်ကို သိမ်းပြီး ပြန်ဝင်ပါ။ ယခင်ဝင်ထားသည့် စက်အားလုံးမှ အလိုအလျောက် ထွက်သွားပါမည်။ အကောင့်ဝင်နိုင်သေးလျှင် Settings မှ စကားဝှက်ဖြင့် ကုဒ်အသစ် ရယူနိုင်ပါသည်။ မည်သူ့ကိုမှ ကုဒ်မပေးပါနှင့်။
 
-## Budget tracking
+## ပြင်ပဝန်ဆောင်မှုများ ချိတ်ဆက်ရန်
 
-The app includes a manual GPU session ledger. Start/stop the timer to record sessions, and separately start/stop the Pod in RunPod. It does **not** automatically read RunPod billing or shut down Pods.
+- **fal API** အတွက် မော်ဒယ်၏ လက်ရှိဈေးနှုန်း၊ အသုံးပြုခွင့်နှင့် လိုအပ်သည့်အချက်များကို စစ်ပါ။ လျှို့ဝှက်သော့ကို ဆာဗာပေါ်တွင်သာ ထားရပါမည်။ လက်ရှိကုဒ်တွင် သော့ထည့်ရုံဖြင့် ဖွင့်မရသေးပါ။
+- **RunPod** အတွက် [မူလတပ်ဆင်နည်း](docs/runpod-setup.md) ကို လေ့လာပါ။ ကုန်ကျစရိတ်ခွင့်ပြုချက်မရမီ GPU မဖွင့်ပါနှင့်။
+- **ComfyUI** တွင် Wan 2.2 TI2V-5B နှင့် ကိုက်ညီသည့် လုပ်ငန်းစဉ်ကို သီးခြားစမ်းသပ်ပြီး API ပုံစံဖြင့် ထုတ်သိမ်းပါ။ [ချိတ်ဆက်နည်း](docs/ai-providers.md) ကို ကြည့်ပါ။
 
-Example only: at an assumed GPU rate of $0.27/hour, 32 GPU hours would be $8.64. A 40GB volume at an assumed $0.07/GB-month would be $2.80/month. Actual pricing, taxes, storage class, container disk, data transfer and GPU availability may differ. See [docs/budget.md](docs/budget.md).
+## ကိုယ်ရေးအချက်အလက်နှင့် ပြဿနာဖြေရှင်းနည်း
 
-## License and model terms
+စကားဝှက်ကို Argon2id ဖြင့် သိမ်းပြီး ဖိုင်ယူခွင့်ကို အကောင့်အလိုက် စစ်ဆေးပါသည်။ စမ်းသပ်နေစဉ် ကိုယ်ရေးအချက်အလက်၊ ငွေလွှဲပြေစာအစစ်နှင့် လျှို့ဝှက်သော့များ မတင်ပါနှင့်။ အကောင့်ဝင်မရလျှင် HTTPS နှင့် SITE ကို စစ်ပါ။ ဗီဒီယိုကြာနေလျှင် [ပြဿနာဖြေရှင်းနည်း](docs/troubleshooting.md) ကိုကြည့်ပါ။
 
-The source code in this repository is licensed under Apache License 2.0. Third-party models, checkpoints, LoRAs, ComfyUI custom nodes and APIs have their own licenses and terms. Review them individually. The Apache license for this repository does not relicense model weights.
+## ဆက်လက်လုပ်ဆောင်ရန်နှင့် လိုင်စင်
 
-## Contributing
+စာသားမှ ဗီဒီယိုဖန်တီးခြင်း၊ ပုံမှ AI လှုပ်ရှားမှုဖန်တီးခြင်း၊ အသံအတိုးအကျယ်ကို စိတ်ကြိုက်ချိန်ခြင်းနှင့် အီးမေးလ်ဖြင့် အကောင့်ပြန်ရယူခြင်းတို့ ကျန်ပါသည်။ [လုပ်ငန်းမှတ်တမ်း](memory.md) နှင့် [ရွေးချယ်ရသည့်အကြောင်းရင်းများ](reasons.md) တွင် အသေးစိတ်ကြည့်ပါ။
 
-Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-
-## Security
-
-Never commit `.env`, API tokens, personal reference images, generated media, database files or model weights. Read [SECURITY.md](SECURITY.md).
+မူလကုဒ်အတွက် [Apache 2.0 လိုင်စင်](LICENSE) ကို ကြည့်ပါ။ ပြင်ပမော်ဒယ်၊ အသံ၊ ဖောင့်၊ မီဒီယာနှင့် FFmpeg ဖြန့်ချိမှုဆိုင်ရာ လိုင်စင်များကို သီးခြားစစ်ဆေးပြီးမှ စီးပွားဖြစ်သုံးပါ။
