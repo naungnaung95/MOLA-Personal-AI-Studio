@@ -23,7 +23,12 @@ def remote():
 
 def client():
     import boto3
-    return boto3.client("s3",region_name="auto",endpoint_url=os.environ["R2_ENDPOINT"])
+    from botocore.config import Config
+    config = Config(signature_version="s3v4", s3={"addressing_style": "path"},
+                    request_checksum_calculation="when_required",
+                    response_checksum_validation="when_required")
+    return boto3.client("s3", region_name="auto", config=config,
+                        endpoint_url=os.environ["R2_ENDPOINT"].rstrip("/"))
 
 
 def path(key):
