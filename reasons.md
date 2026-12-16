@@ -75,3 +75,11 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 30. Separate authentication and listing from conditional upload. Scope the list to one result at the fresh random probe key, retain the overwrite guard and stop on a collision. Pin signature version and path addressing in the shared client and calculate optional checksums only when required. The offline signing test uses synthetic credentials. No remote response text is printed. Successful listing alone cannot prove write access.
 
 31. Separate the Neon connectivity check from migrations and the application test suite. A read-only transaction tests the login without modifying an existing database. The direct endpoint avoids transaction pooling while checking the staging connection. Limit the URL options and enforce TLS verification in the client. Keep the remote URL out of test steps and suppress raw driver exceptions to avoid exposing credentials.
+
+32. The owner approved initialization on the staging branch only. Checking the branch and rejecting a nonempty schema prevents accidentally repeating the setup. Applying the schema and Alembic revision together keeps the migration record consistent if a statement fails. Reading the catalog and counting rows verifies the setup without inserting sample payments or accounts. GitHub Actions uses separate credentials, so it still needs its own connection check.
+
+33. A merge into a feature branch after its pull request closes does not update main. A documentation-only pull request preserves the staging record without reapplying migrations or changing the workflow.
+
+34. The direct URL validation error occurs before authentication. Check the copied value for a pooled hostname, shell commands, quotes, whitespace or unsupported options before changing passwords. The Node runtime warning came from successful setup actions. Keep the URL out of logs and chat.
+
+35. A second generic validation failure cannot distinguish a pooled endpoint from a formatting problem. PR #10 recognizes a single quoted URL or quoted psql example as plain text, without shell execution. Fixed diagnostic messages avoid printing credentials or raw parser errors. Keep direct-host, TLS and read-only checks. Start a new workflow after merging to test the changed code.
