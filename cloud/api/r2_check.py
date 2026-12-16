@@ -14,6 +14,19 @@ def diagnostic(exc):
     if isinstance(response, dict):
         error = response.get("Error")
         code = error.get("Code") if isinstance(error, dict) else None
+        if code == "InvalidArgument":
+            # Classify locally. The remote message itself may contain secrets.
+            message = str(error.get("Message", "")).lower()
+            for term, hint in (
+                ("access key", "R2 rejected the access key. Verify AWS_ACCESS_KEY_ID."),
+                ("credential", "R2 rejected the credential format."),
+                ("checksum", "R2 rejected a checksum parameter."),
+                ("if-none-match", "R2 rejected the conditional write header."),
+                ("x-amz-content-sha256", "R2 rejected the payload hash."),
+                ("region", "R2 rejected the signing region."),
+            ):
+                if term in message:
+                    return hint
         advice = {
             "AccessDenied": "Access denied. Check Object Read & Write for mola-media and token restrictions.",
             "InvalidAccessKeyId": "Check the S3 Access Key ID and account endpoint.",
@@ -54,6 +67,15 @@ def check():
         if not value or value.strip() != value:
             return f"Missing or malformed {name} in mola-staging."
 
+    access = os.environ["AWS_ACCESS_KEY_ID"]
+    secret = os.environ["AWS_SECRET_ACCESS_KEY"]
+    if access.lower() == os.environ["R2_ENDPOINT"].split("/")[2].split(".")[0]:
+        return "AWS_ACCESS_KEY_ID contains the account ID. Use the S3 Access Key ID."
+    if not re.fullmatch(r"[a-fA-F0-9]{32}", access):
+        return "Check AWS_ACCESS_KEY_ID. Expected the standard R2 S3 Access Key ID."
+    if not re.fullmatch(r"[a-fA-F0-9]{64}", secret):
+        return "Check AWS_SECRET_ACCESS_KEY. Use the paired R2 S3 Secret Access Key."
+
     key = "mola-checks/" + secrets.token_hex(24)
     body = secrets.token_bytes(32)
     try:
@@ -61,9 +83,15 @@ def check():
     except Exception as exc:
         return "Client setup failed. " + diagnostic(exc)
     try:
+        listing = client.list_objects_v2(Bucket=bucket, Prefix=key, MaxKeys=1)
+    except Exception as exc:
+        return "Signed list failed before upload. " + diagnostic(exc)
+    if listing.get("Contents"):
+        return "Probe prefix is occupied. No upload attempted."
+    try:
         client.put_object(Bucket=bucket, Key=key, Body=body, IfNoneMatch="*")
     except Exception as exc:
-        return f"Write unconfirmed. {diagnostic(exc)} Probe key: {key}"
+        return f"Signed list passed. Write unconfirmed. {diagnostic(exc)} Probe key: {key}"
 
     error = None
     try:
