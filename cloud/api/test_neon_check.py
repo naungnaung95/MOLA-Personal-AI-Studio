@@ -1,3 +1,4 @@
+import hashlib
 import os
 import unittest
 from unittest.mock import patch, MagicMock
@@ -8,6 +9,30 @@ SAMPLE = "postgresql://tester:test%40only@ep-demo-001.ap-southeast-1.aws.neon.te
 
 
 class TestNeon(unittest.TestCase):
+    def setUp(self):
+        digest = hashlib.sha256(b"ep-demo-001.ap-southeast-1.aws.neon.tech").hexdigest()
+        pin = patch("neon_check.STAGING_HOST_SHA256", digest)
+        pin.start()
+        self.addCleanup(pin.stop)
+
+    def test_pooled_copy_uses_only_pinned_direct_host(self):
+        value = SAMPLE.replace("001.", "001-pooler.").replace("test%40only", "pw-pooler")
+        settings = parameters(value + "?sslmode=require&channel_binding=require")
+        self.assertEqual(settings["host"], "ep-demo-001.ap-southeast-1.aws.neon.tech")
+        self.assertEqual(settings["password"], "pw-pooler")
+        self.assertEqual(settings["sslmode"], "verify-full")
+        self.assertEqual(settings["channel_binding"], "require")
+
+    def test_wrong_branch_or_database_never_connects(self):
+        driver = MagicMock()
+        for value in (SAMPLE.replace("001.", "002."), SAMPLE.replace("001.", "002-pooler."),
+                      SAMPLE.replace("001.", "001-pooler-pooler."), SAMPLE.replace("neondb", "other"),
+                      SAMPLE.replace("ap-southeast-1", "us-east-1")):
+            with patch.dict(os.environ, NEON_DATABASE_URL=value), patch.dict("sys.modules", psycopg=driver), \
+                    patch("neon_check.logging.disable"):
+                self.assertTrue(main())
+                driver.connect.assert_not_called()
+
     def test_secure_defaults(self):
         settings = parameters(SAMPLE + "?sslmode=require&channel_binding=require")
         self.assertEqual(settings["sslmode"], "verify-full")
@@ -15,7 +40,7 @@ class TestNeon(unittest.TestCase):
         self.assertEqual(settings["password"], "test@only")
 
     def test_reject_other_hosts_and_overrides(self):
-        for bad in (None, "", SAMPLE.replace("001.", "001-pooler."),
+        for bad in (None, "", SAMPLE.replace("001.", "002-pooler."),
                     SAMPLE.replace(".tech/", ".tech.example.org/"), SAMPLE+"?host=localhost",
                     SAMPLE+"?options=unsafe", SAMPLE+"?sslmode=disable", SAMPLE+"#fragment",
                     SAMPLE.replace("/neondb", ":5555/neondb"), SAMPLE+"?sslmode=require&sslmode=require"):
@@ -32,7 +57,7 @@ class TestNeon(unittest.TestCase):
     def test_private_diagnostics(self):
         for value, expected in [
             ("", "Missing"),
-            (SAMPLE.replace("001.", "001-pooler."), "Pooled"),
+            (SAMPLE.replace("001.", "002-pooler."), "Unexpected"),
             (SAMPLE + "?private-error", "Malformed"),
             (SAMPLE + "?options=private-error", "unsupported"),
             (SAMPLE.replace(".tech/", ".tech:private-error/"), "Check NEON"),
