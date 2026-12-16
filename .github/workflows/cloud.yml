@@ -31,6 +31,12 @@ jobs:
           export MOLA_DISPOSABLE_TEST=yes
           alembic upgrade head
           pytest -q
+      - name: Rehearse private staging with dummy settings
+        working-directory: cloud
+        run: |
+          pip install "PyJWT[crypto]>=2.10.1,<3"
+          TEST_SQLALCHEMY=1 python -m unittest discover -s staging -v
+          sh staging/rehearse.sh
       - working-directory: cloud
         run: |
           export POSTGRES_PASSWORD=$(openssl rand -hex 24)
