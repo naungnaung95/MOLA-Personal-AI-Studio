@@ -21,3 +21,14 @@ test("duplicate images retain their own timing and caption",()=>{
   const b={id:"same",seconds:7,caption:"B"}
   assert.deepEqual(moveScene([a,b],0,1),[b,a])
 })
+
+import {registrationError} from "./app/registration.ts"
+
+test("registration errors distinguish backend and upstream responses without echoing data",async()=>{
+  const error = body => registrationError(new Response(body,{status:403}))
+  const rejected = reason => error(JSON.stringify({detail:"Origin rejected",reason}))
+  assert.match(await rejected("context"),/403\/context/)
+  assert.match(await rejected("private data"),/403\/legacy/)
+  assert.match(await error("<html>denied</html>"),/403\/unidentified/)
+  assert.match(await registrationError(new Response(null,{status:502})),/HTTP 502/)
+})

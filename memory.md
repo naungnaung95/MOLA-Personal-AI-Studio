@@ -134,3 +134,5 @@ Next action after the owner-approved pilot merge is to validate private staging 
 42. 2026-12-16 • Exercised the Access gate on a loopback HTTP server using a generated RSA key. Valid signed requests with a query string passed. Unsigned requests, duplicate assertion headers and wrong paths returned 403. Rechecked environment and preflight guards locally.
 
 43. 2026-12-16 • Investigated the Codespaces registration 403 on main a9ab73f. Added a narrow origin check for the forwarded 8080 preview and regression tests for registration, login and rejected requests. Updated the Burmese README. All 19 test_cloud tests passed locally with temporary SQLite. Live Codespaces headers and PostgreSQL registration remain unverified.
+
+44. 2026-12-16 • Confirmed PR #16 merged with passing CI. The user still saw a generic registration error. Added a guarded localhost Host case and safe UI error categories. Local tests passed (20 SQLite backend and 5 Node tests). Actual forwarded headers, deployed version and live registration remain unverified.

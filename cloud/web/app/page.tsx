@@ -1,4 +1,5 @@
 "use client"
+import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useState,FormEvent} from "react"
 
@@ -12,7 +13,8 @@ type Lists = Record<string,Item[]>
 async function api(path:string, data?:object) {
   const body = data instanceof FormData ? data : JSON.stringify(data)
   const res = await fetch("/api/"+path,{method:data?"POST":"GET",body,
-    headers:{"X-Mola":"1",...(data instanceof FormData?{}:{"Content-Type":"application/json"})}})
+    headers:{"X-Mola":"1",...(data ? {"X-Mola-Preview":window.location.origin} : {}),...(data instanceof FormData?{}:{"Content-Type":"application/json"})}})
+  if (!res.ok && path==="register") throw Error(await registrationError(res))
   if (!res.ok) throw Error(({401:"Please sign in again.",409:"Check your credits or duplicate submission.",
     422:"Check your fields and image format.",413:"Storage or file limit exceeded."} as Record<number,string>)[res.status] || "Request failed. Try again.")
   return res.json()

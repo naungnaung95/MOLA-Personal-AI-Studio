@@ -28,29 +28,39 @@ async def invalid(request, exc):
     return JSONResponse({"detail":"Check the submitted fields"}, 422)
 
 
-def valid_write_origin(headers):
+def write_rejection(headers):
     expected = os.environ["ORIGIN"]
     if headers.getlist("x-mola") != ["1"]:
-        return False
+        return "client"
     origins = headers.getlist("origin")
     if origins == [expected]:
-        return True
-    # Codespaces can translate a matching preview origin to the local port.
-    # Bind this exception to the configured preview and the browser's fetch context.
+        return None
     preview = re.fullmatch(r"https://([a-z0-9-]+-8080\.app\.github\.dev)", expected)
-    return (
-        preview is not None
-        and headers.getlist("host") == [preview.group(1)]
-        and headers.getlist("sec-fetch-site") == ["same-origin"]
-        and origins in (["http://localhost:8080"], ["https://localhost:8080"])
-    )
+    if not preview:
+        return "origin"
+    if origins not in (["http://localhost:8080"], ["https://localhost:8080"]):
+        return "origin"
+    if headers.getlist("sec-fetch-site") != ["same-origin"]:
+        return "context"
+    # A forwarded preview may also replace Host. In that case require
+    # the exact external origin supplied by the same-origin web client.
+    hosts = headers.getlist("host")
+    if hosts == [preview.group(1)]:
+        return None
+    if hosts != ["localhost:8080"]:
+        return "host"
+    if headers.getlist("x-mola-preview") != [expected]:
+        return "preview"
+    return None
 
 
 @app.middleware("http")
 async def guard(req: Request, call_next):
     if req.method != "GET":
-        if not valid_write_origin(req.headers):
-            return JSONResponse({"detail":"Origin rejected"}, 403)
+        reason = write_rejection(req.headers)
+        if reason:
+            return JSONResponse({"detail":"Origin rejected", "reason":reason}, 403,
+                                headers={"Cache-Control": "no-store"})
         ip = req.client.host
         with mutex:
             bucket = attempts[ip]
