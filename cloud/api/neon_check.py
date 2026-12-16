@@ -5,20 +5,36 @@ import re
 from urllib.parse import unquote, urlsplit, parse_qsl
 
 
+class UrlError(ValueError):
+    """Only fixed, credential-free messages may be displayed."""
+
+
 def parameters(value):
-    if not value or any(c.isspace() for c in value):
-        raise ValueError()
+    if not value or not value.strip():
+        raise UrlError("Missing NEON_DATABASE_URL in the mola-staging environment.")
+    value = value.strip()
+    # Accept a copied Neon psql example as text only. Never run shell input.
+    wrapper = re.fullmatch(r"""(?:psql[ \t]+)?(['"])(postgresql://[^'"\s]+)\1""", value)
+    if wrapper:
+        value = wrapper.group(2)
+    if not value.startswith("postgresql://") or any(c.isspace() or c in "'\"" for c in value):
+        raise UrlError("Copy one postgresql:// URL without variable names, flags or line breaks.")
     url = urlsplit(value)
-    if (url.scheme != "postgresql" or url.fragment or url.port not in (None, 5432)
-            or not url.username or not url.password or not re.fullmatch(r"/[\w-]+", url.path)
-            or not re.fullmatch(r"ep-[a-z0-9-]+(?:\.[a-z0-9-]+)+\.neon\.tech", url.hostname or "")):
-        raise ValueError()
+    if url.fragment or url.port not in (None, 5432) or not re.fullmatch(r"/[\w-]+", url.path):
+        raise UrlError("Check the database path and port. Use /neondb and the default port.")
+    if not url.username or not url.password:
+        raise UrlError("Copy the full URL including the role and password.")
+    if not re.fullmatch(r"ep-[a-z0-9-]+(?:\.[a-z0-9-]+)+\.neon\.tech", url.hostname or ""):
+        raise UrlError("Select the direct Neon endpoint for mola-staging.")
     if url.hostname.split(".")[0].endswith("-pooler"):
-        raise ValueError()
+        raise UrlError("Pooled endpoint detected. Turn off Connection pooling and copy again.")
     allowed = {"sslmode": ("require", "verify-full"), "channel_binding": ("require",)}
-    pairs = parse_qsl(url.query, keep_blank_values=True, strict_parsing=True)
+    try:
+        pairs = parse_qsl(url.query, keep_blank_values=True, strict_parsing=True)
+    except ValueError:
+        raise UrlError("Malformed query options. Copy the original Neon connection string.") from None
     if len(dict(pairs)) != len(pairs) or any(v not in allowed.get(k, ()) for k, v in pairs):
-        raise ValueError()
+        raise UrlError("Duplicate or unsupported URL options. Use only sslmode=require and channel_binding=require.")
     return dict(host=url.hostname, port=5432, dbname=url.path[1:], user=unquote(url.username),
                 password=unquote(url.password), connect_timeout=15, sslmode="verify-full",
                 sslrootcert="system", channel_binding="require", application_name="mola-staging-check")
@@ -39,6 +55,8 @@ def main():
     logging.disable(logging.CRITICAL)
     try:
         settings = parameters(os.getenv("NEON_DATABASE_URL"))
+    except UrlError as exc:
+        return str(exc)
     except ValueError:
         return "Check NEON_DATABASE_URL in mola-staging. Copy the direct PostgreSQL URL with pooling off."
     try:
