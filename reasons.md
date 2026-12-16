@@ -81,3 +81,5 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 33. A merge into a feature branch after its pull request closes does not update main. A documentation-only pull request preserves the staging record without reapplying migrations or changing the workflow.
 
 34. The direct URL validation error occurs before authentication. Check the copied value for a pooled hostname, shell commands, quotes, whitespace or unsupported options before changing passwords. The Node runtime warning came from successful setup actions. Keep the URL out of logs and chat.
+
+35. A second generic validation failure cannot distinguish a pooled endpoint from a formatting problem. PR #10 recognizes a single quoted URL or quoted psql example as plain text, without shell execution. Fixed diagnostic messages avoid printing credentials or raw parser errors. Keep direct-host, TLS and read-only checks. Start a new workflow after merging to test the changed code.
