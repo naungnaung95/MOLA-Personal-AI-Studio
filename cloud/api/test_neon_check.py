@@ -22,6 +22,28 @@ class TestNeon(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parameters(bad)
 
+    def test_copy_formats(self):
+        for value in [f" {SAMPLE}\n", f"psql '{SAMPLE}'", f'"{SAMPLE}"']:
+            self.assertEqual(parameters(value), parameters(SAMPLE))
+        for bad in [f"psql '{SAMPLE}' --command test", f"'{SAMPLE}' extra", f"URL={SAMPLE}"]:
+            with self.assertRaises(ValueError):
+                parameters(bad)
+
+    def test_private_diagnostics(self):
+        for value, expected in [
+            ("", "Missing"),
+            (SAMPLE.replace("001.", "001-pooler."), "Pooled"),
+            (SAMPLE + "?private-error", "Malformed"),
+            (SAMPLE + "?options=private-error", "unsupported"),
+            (SAMPLE.replace(".tech/", ".tech:private-error/"), "Check NEON"),
+            (SAMPLE.replace("test%40only", ""), "password"),
+        ]:
+            with patch.dict(os.environ, NEON_DATABASE_URL=value), patch("neon_check.logging.disable"):
+                message = main()
+                self.assertIn(expected, message)
+                for secret in ("private-error", "tester", "test%40only", "ep-demo"):
+                    self.assertNotIn(secret, message)
+
     def test_read_only_first(self):
         conn = MagicMock()
         conn.execute.return_value.fetchone.return_value = (1, "on", False)
