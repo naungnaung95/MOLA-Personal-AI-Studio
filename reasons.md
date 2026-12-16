@@ -99,3 +99,5 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 42. An authentication subrequest can retain the original query string. Match the verification path independently of that query while still requiring exactly one valid Access assertion. This avoids denying signed requests for filtered API views and frontend resources.
 
 43. Codespaces can rewrite the preview Origin to localhost. Restrict that case to the configured HTTPS preview hostname on port 8080, a matching Host, same-origin browser fetch metadata and X-Mola. Reject duplicate headers instead of trusting an ambiguous origin. Other deployments retain exact origin matching. No database change is needed.
+
+44. A second proxy rewrite is possible but unconfirmed. Require the configured preview address in a separate client header when Host and Origin both become localhost:8080, retaining same-origin fetch metadata and X-Mola. Show only fixed error labels so testers can distinguish rejected headers, older builds and unknown upstream responses without sharing credentials.

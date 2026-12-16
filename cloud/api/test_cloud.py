@@ -62,6 +62,34 @@ class Suite(unittest.TestCase):
             self.assertEqual(login.status_code, 200)
             self.assertEqual(client.get("/api/me").status_code, 200)
 
+    def test_forwarded_local_host(self):
+        from unittest.mock import patch
+        preview = "https://example-8080.app.github.dev"
+        headers = {"Origin": "http://localhost:8080", "Host": "localhost:8080",
+                   "X-Mola": "1", "Sec-Fetch-Site": "same-origin", "X-Mola-Preview": preview}
+        data = dict(email="forwarded@example.org", password="local-test-phrase")
+        client = TestClient(app, base_url=preview)
+
+        def register(h):
+            return client.post("/api/register", headers=h, json=data)
+
+        self.assertEqual(register(headers).status_code, 403)
+        with patch.dict(os.environ, ORIGIN=preview):
+            for key, value, reason in [
+                ("Origin", "null", "origin"), ("Host", "other.test", "host"),
+                ("X-Mola", "", "client"), ("Sec-Fetch-Site", "cross-site", "context"),
+                ("X-Mola-Preview", "https://other-8080.app.github.dev", "preview")
+            ]:
+                response = register(headers | {key: value})
+                self.assertEqual(response.status_code, 403)
+                self.assertEqual(response.json()["reason"], reason)
+            for key in ("Origin", "X-Mola-Preview", "Sec-Fetch-Site", "X-Mola"):
+                self.assertEqual(register({k: v for k, v in headers.items() if k != key}).status_code, 403)
+            self.assertEqual(register(list(headers.items()) + [("X-Mola-Preview", preview)]).status_code, 403)
+            self.assertEqual(register(headers).status_code, 200)
+            self.assertEqual(client.post("/api/login", headers=headers, json=data).status_code, 200)
+            self.assertEqual(client.get("/api/me").status_code, 200)
+
     def test_session(self):
         c = self.a
         self.assertEqual(c.get("/api/me").json()["role"],"customer")
