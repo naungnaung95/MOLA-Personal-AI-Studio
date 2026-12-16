@@ -79,3 +79,5 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 32. The owner approved initialization on the staging branch only. Checking the branch and rejecting a nonempty schema prevents accidentally repeating the setup. Applying the schema and Alembic revision together keeps the migration record consistent if a statement fails. Reading the catalog and counting rows verifies the setup without inserting sample payments or accounts. GitHub Actions uses separate credentials, so it still needs its own connection check.
 
 33. A merge into a feature branch after its pull request closes does not update main. A documentation-only pull request preserves the staging record without reapplying migrations or changing the workflow.
+
+34. The direct URL validation error occurs before authentication. Check the copied value for a pooled hostname, shell commands, quotes, whitespace or unsupported options before changing passwords. The Node runtime warning came from successful setup actions. Keep the URL out of logs and chat.
