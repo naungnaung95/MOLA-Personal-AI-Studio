@@ -1,4 +1,7 @@
 import hashlib
+import http.client
+import threading
+from http.server import ThreadingHTTPServer
 import os
 import sys
 import time
@@ -10,7 +13,7 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
-from access.gate import Gate
+from access.gate import Gate, Handler
 from launch import settings, database_url, preflight
 
 HOST = "ep-test-001.ap-southeast-1.aws.neon.tech"
@@ -73,6 +76,27 @@ class TestStage(unittest.TestCase):
         def sign(data):
             return jwt.encode(data, key, algorithm="RS256", headers={"kid": "one"})
         self.assertTrue(gate.allowed(sign(claims)))
+        with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+            server.gate = gate
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                for path, tokens, expected in [
+                    ("/verify?view=studio", [sign(claims)], 204),
+                    ("/verify", [], 403),
+                    ("/verify", [sign(claims), sign(claims)], 403),
+                    ("/other", [sign(claims)], 403),
+                ]:
+                    conn = http.client.HTTPConnection(*server.server_address, timeout=3)
+                    conn.putrequest("GET", path)
+                    for token in tokens:
+                        conn.putheader("Cf-Access-Jwt-Assertion", token)
+                    conn.endheaders()
+                    self.assertEqual(conn.getresponse().status, expected)
+                    conn.close()
+            finally:
+                server.shutdown()
+                thread.join()
         for change in (dict(exp=1), dict(iss="https://other"), dict(aud=["b"*64]),
                        dict(type="org"), dict(email="")):
             self.assertFalse(gate.allowed(sign({**claims, **change})))

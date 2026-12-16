@@ -37,7 +37,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         values = self.headers.get_all("Cf-Access-Jwt-Assertion", [])
-        ok = self.path == "/verify" and len(values) == 1 and self.server.gate.allowed(values[0])
+        ok = self.path.partition("?")[0] == "/verify" and len(values) == 1 and self.server.gate.allowed(values[0])
         self.send_response(204 if ok else 403)
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
