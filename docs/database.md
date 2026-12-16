@@ -6,3 +6,8 @@ Take a verified backup before changes. Roll back by restoring to a separate data
 Revision 002 adds a nullable recovery digest for existing accounts. Run alembic upgrade head through the migration container before starting this API.
 
 Revision 003 adds append-only manual_transactions with owner, operator, unique reference, signed credit delta and whole MMK amount. The credit ledger and audit event commit together with each record. Legacy payment rows remain readable and reviewable. New submissions use the admin-only route.
+
+## Remote staging check
+Use a dedicated free Neon project and a direct, unpooled PostgreSQL connection string from Connect. Keep it only in the mola-staging environment secret NEON_DATABASE_URL. The manual Neon staging check uses TLS hostname verification, required channel binding and a read-only transaction. It accepts a standard Neon hostname and database name with optional sslmode and channel_binding parameters. No customer tables are read. Migration table presence alone does not verify schema compatibility.
+
+Compose still uses local PostgreSQL. Never set MOLA_DISPOSABLE_TEST for a remote database or run the test suite against Neon. The disposable test suite truncates fixtures. The staging workflow runs its offline checks before exposing the connection string to the standalone probe only.
