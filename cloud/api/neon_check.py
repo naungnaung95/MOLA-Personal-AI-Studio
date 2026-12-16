@@ -1,8 +1,14 @@
 """Read-only connectivity check for the staging environment."""
+import hashlib
 import logging
 import os
 import re
 from urllib.parse import unquote, urlsplit, parse_qsl
+
+
+# SHA-256 of the verified lowercase direct mola-staging compute hostname.
+# Reconfirm the branch in Neon before replacing this pin after a compute change.
+STAGING_HOST_SHA256 = "5f314a9e810c9c5a44e086bddf9b26333d96ad31e3edd837c752e758496cf682"
 
 
 class UrlError(ValueError):
@@ -26,8 +32,12 @@ def parameters(value):
         raise UrlError("Copy the full URL including the role and password.")
     if not re.fullmatch(r"ep-[a-z0-9-]+(?:\.[a-z0-9-]+)+\.neon\.tech", url.hostname or ""):
         raise UrlError("Select the direct Neon endpoint for mola-staging.")
-    if url.hostname.split(".")[0].endswith("-pooler"):
-        raise UrlError("Pooled endpoint detected. Turn off Connection pooling and copy again.")
+    endpoint, suffix = url.hostname.split(".", 1)
+    host = endpoint.removesuffix("-pooler") + "." + suffix
+    if hashlib.sha256(host.encode("ascii")).hexdigest() != STAGING_HOST_SHA256:
+        raise UrlError("Unexpected Neon endpoint. Check the mola-staging branch and compute.")
+    if url.path != "/neondb":
+        raise UrlError("Select the neondb database on mola-staging.")
     allowed = {"sslmode": ("require", "verify-full"), "channel_binding": ("require",)}
     try:
         pairs = parse_qsl(url.query, keep_blank_values=True, strict_parsing=True)
@@ -35,7 +45,7 @@ def parameters(value):
         raise UrlError("Malformed query options. Copy the original Neon connection string.") from None
     if len(dict(pairs)) != len(pairs) or any(v not in allowed.get(k, ()) for k, v in pairs):
         raise UrlError("Duplicate or unsupported URL options. Use only sslmode=require and channel_binding=require.")
-    return dict(host=url.hostname, port=5432, dbname=url.path[1:], user=unquote(url.username),
+    return dict(host=host, port=5432, dbname=url.path[1:], user=unquote(url.username),
                 password=unquote(url.password), connect_timeout=15, sslmode="verify-full",
                 sslrootcert="system", channel_binding="require", application_name="mola-staging-check")
 
