@@ -103,3 +103,5 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 44. A second proxy rewrite is possible but unconfirmed. Require the configured preview address in a separate client header when Host and Origin both become localhost:8080, retaining same-origin fetch metadata and X-Mola. Show only fixed error labels so testers can distinguish rejected headers, older builds and unknown upstream responses without sharing credentials.
 
 45. Differentiate an initial signed-out session from a rejected login or failed post-login session. Report only endpoint labels, status codes and known rejection reasons. Preserve the password verbatim, avoid account enumeration, and keep all backend checks intact.
+
+46. Reuse one password field with a separate labelled button so people can verify typing without submitting. Switch the existing input type to preserve its value. Mask again on submission and keep recovery codes separate. No authentication or storage changes.

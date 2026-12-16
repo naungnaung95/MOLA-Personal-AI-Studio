@@ -138,3 +138,5 @@ Next action after the owner-approved pilot merge is to validate private staging 
 44. 2026-12-16 • Confirmed PR #16 merged with passing CI. The user still saw a generic registration error. Added a guarded localhost Host case and safe UI error categories. Local tests passed (20 SQLite backend and 5 Node tests). Actual forwarded headers, deployed version and live registration remain unverified.
 
 45. 2026-12-16 • Investigated a sign-in failure after PR #17. Added sign-in, session and dashboard errors, email trimming, autofill hints and a browser retry test. Six Node tests and three SQLite authentication tests passed locally. The live preview response and installed commit are unknown. No user credentials or live data accessed.
+
+46. 2026-12-16 • Added a password visibility control to login, registration, reset and Settings. Added browser checks for click and keyboard toggles, value preservation, submission and recovery-code masking. Updated Burmese instructions. Local TSX transformation, Python compilation and six Node tests passed. The running Codespace needs a frontend rebuild.

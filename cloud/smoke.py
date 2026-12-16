@@ -4,6 +4,18 @@ import secrets
 from playwright.sync_api import expect, sync_playwright
 
 
+def check_eye(page, value):
+    field = page.locator('input[name="password"]')
+    expect(field).to_have_attribute("type", "password")
+    field.fill(value)
+    page.get_by_role("button", name="Show password", exact=True).click()
+    expect(field).to_have_attribute("type", "text")
+    expect(field).to_have_value(value)
+    page.get_by_role("button", name="Hide password", exact=True).press("Space")
+    expect(field).to_have_attribute("type", "password")
+    expect(field).to_have_value(value)
+
+
 def smoke():
     identity = secrets.token_hex(8) + "@example.org"
     password = secrets.token_urlsafe(24)
@@ -12,15 +24,24 @@ def smoke():
         try:
             page = browser.new_page()
             page.goto("https://localhost")
+            submissions = []
+            page.on("request", lambda req: submissions.append(req.method) if req.method == "POST" else None)
+            page.get_by_role("button", name="Forgot password?", exact=True).click()
+            check_eye(page, password)
+            expect(page.locator('input[name="code"]')).to_have_attribute("type", "password")
+            page.get_by_role("button", name="Back to login", exact=True).click()
             page.get_by_role("button", name="Register", exact=True).click()
             page.get_by_label("Email").fill(identity)
-            page.get_by_label("Password ·").fill(password)
+            check_eye(page, password)
+            assert not submissions
             page.get_by_role("button", name="Create account").click()
             page.get_by_role("button", name="Saved · Sign in").click()
             page.get_by_label("Email").fill(identity)
-            page.get_by_label("Password ·").fill(password + "-wrong")
+            check_eye(page, password + "-wrong")
+            page.get_by_role("button", name="Show password", exact=True).click()
             page.get_by_role("button", name="Sign in", exact=True).click()
             expect(page.get_by_role("status")).to_contain_text("login/401")
+            expect(page.locator('input[name="password"]')).to_have_attribute("type", "password")
             page.get_by_label("Password ·").fill(password)
             page.get_by_role("button", name="Sign in", exact=True).click()
             page.get_by_label("Project name").fill("Test storyboard")
@@ -34,6 +55,8 @@ def smoke():
             contact = page.get_by_role("link", name="Contact @MOLA_Suppor_t on Telegram")
             expect(contact).to_have_attribute("href", "https://t.me/MOLA_Suppor_t")
             expect(page.locator("input[type=file]")).to_have_count(0)
+            page.get_by_role("button", name="Settings", exact=True).click()
+            check_eye(page, password)
             page.get_by_role("button", name="Sign out").click()
             expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
         finally:

@@ -1,7 +1,7 @@
 "use client"
 import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
-import {useEffect,useState,FormEvent} from "react"
+import {useEffect,useId,useState,FormEvent} from "react"
 
 type User = {id:string,email:string,role:string,balance:number,reserved:number}
 type Item = {id:string,name:string,kind:string,status:string,created:number,
@@ -20,6 +20,33 @@ async function api(path:string, data?:object, initial=false) {
   if (!res.ok) throw Error(({401:"Please sign in again.",409:"Check your credits or duplicate submission.",
     422:"Check your fields and image format.",413:"Storage or file limit exceeded."} as Record<number,string>)[res.status] || "Request failed. Try again.")
   return res.json().catch(()=>{throw Error("Unexpected response ("+path.split("/")[0]+"). Reopen the preview.")})
+}
+
+function PasswordField({label,creating=false,busy}:{
+  label:string,creating?:boolean,busy:boolean
+}){
+  const id=useId()
+  const [visible,setVisible]=useState(false)
+  useEffect(()=>{if(busy)setVisible(false)},[busy])
+  const action=visible?"Hide password":"Show password"
+  return <div className="password-field">
+    <label htmlFor={id}>{label}</label>
+    <div className="password-control">
+      <input id={id} type={visible?"text":"password"} name="password" required minLength={12}
+        autoComplete={creating?"new-password":"current-password"} autoCapitalize="none"
+        autoCorrect="off" spellCheck={false}/>
+      <button type="button" className="password-toggle" aria-controls={id}
+        aria-label={action} title={action} disabled={busy}
+        onMouseDown={e=>e.preventDefault()} onClick={()=>setVisible(v=>!v)}>
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+          <circle cx="12" cy="12" r="3"/>
+          {visible&&<path d="M3 3l18 18"/>}
+        </svg>
+      </button>
+    </div>
+  </div>
 }
 
 export default function Home(){
@@ -117,7 +144,8 @@ export default function Home(){
       <h2>{reset?"Reset password":register?"Create your account":"Welcome back"}</h2>
       <label>Email<input type="email" name="email" autoComplete="username" required/></label>
       {reset&&<label>Single-use recovery code<input name="code" type="password" required autoComplete="off"/></label>}
-      <label>{reset?"New password":"Password"} · 12+ characters<input type="password" name="password" autoComplete={register||reset?"new-password":"current-password"} minLength={12} required/></label>
+      <PasswordField label={reset?"New password · 12+ characters":"Password · 12+ characters"}
+        creating={register||reset} busy={busy}/>
       <button disabled={busy}>{reset?"Reset password":register?"Create account":"Sign in"}</button>
       {!reset&&<button type="button" className="light" onClick={()=>setRegister(!register)}>{register?"Use existing account":"Register"}</button>}
       {!register&&<button type="button" className="light" onClick={()=>setReset(!reset)}>{reset?"Back to login":"Forgot password?"}</button>}
@@ -182,7 +210,7 @@ export default function Home(){
       <button onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh</button></>}
     {page==="Settings"&&<form onSubmit={submit("recovery")}>
       <h2>Replace recovery code</h2><p>Creating a new code invalidates the old one immediately.</p>
-      <label>Current password<input type="password" name="password" minLength={12} required/></label>
+      <PasswordField label="Current password" busy={busy}/>
       <button>Generate new code</button>
     </form>}
     {page==="Admin"&&user.role==="admin"&&<>

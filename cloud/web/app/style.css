@@ -19,3 +19,10 @@ p,header{color:#45647c;margin:.65rem 0}
 
 .telegram{display:inline-block;background:#006fac;color:white;padding:.75rem 1rem;border-radius:10px;text-decoration:none;margin:.6rem 0}
 .telegram:hover,.telegram:focus-visible{background:#064773}
+
+.password-control{position:relative;margin:.3rem 0 1rem}
+.password-control input{margin:0;padding-right:3.25rem;min-height:48px}
+.password-control input::-ms-reveal{display:none}
+.password-toggle{position:absolute;top:50%;right:2px;transform:translateY(-50%);display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;background:transparent;color:#154b70}
+.password-toggle:hover{background:#edf7ff;color:#005a8b}
+.password-toggle:focus-visible{outline:2px solid #006fac;outline-offset:-3px}
