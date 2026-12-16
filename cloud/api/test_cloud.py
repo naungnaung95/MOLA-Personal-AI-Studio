@@ -33,6 +33,35 @@ class Suite(unittest.TestCase):
         assert c.post("/api/login",json=data).is_success
         return c
 
+    def test_codespaces_registration(self):
+        from unittest.mock import patch
+        host = "sample-preview-8080.app.github.dev"
+        preview = "https://" + host
+        data = dict(email="preview@example.org", password="local-test-phrase")
+        headers = {"Origin": "http://localhost:8080", "X-Mola": "1",
+                   "Sec-Fetch-Site": "same-origin"}
+        client = TestClient(app, base_url=preview)
+
+        def register(h):
+            return client.post("/api/register", headers=h, json=data).status_code
+
+        self.assertEqual(register(headers), 403)
+        with patch.dict(os.environ, ORIGIN=preview):
+            for change in ({"Host": "another-8080.app.github.dev"},
+                           {"Origin": "https://untrusted.example"},
+                           {"Origin": "http://localhost:3000"},
+                           {"Sec-Fetch-Site": "cross-site"},
+                           {"Sec-Fetch-Site": "same-site"}):
+                self.assertEqual(register(headers | change), 403)
+            for key in headers:
+                self.assertEqual(register({k: v for k, v in headers.items() if k != key}), 403)
+            self.assertEqual(register(list(headers.items()) + [("Origin", preview)]), 403)
+            self.assertEqual(register(headers), 200)
+            login = client.post("/api/login", json=data,
+                                headers=headers | {"Origin": "https://localhost:8080"})
+            self.assertEqual(login.status_code, 200)
+            self.assertEqual(client.get("/api/me").status_code, 200)
+
     def test_session(self):
         c = self.a
         self.assertEqual(c.get("/api/me").json()["role"],"customer")
