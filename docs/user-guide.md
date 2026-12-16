@@ -1,5 +1,5 @@
 # Rehearsal
-Use separate browser profiles for customer and operator. Upload small test images. Note each eight-character prefix. Submit a fictional reference and sample proof for ten demo credits. The operator opens Review, downloads the proof and approves once. Refresh Review for new submissions.
+Use separate browser profiles for customer and operator. Upload small test images. Note each eight-character prefix. Open Wallet and check the Telegram link for @MOLA_Suppor_t. Customers send their MOLA ID manually. MOLA sends no chat messages. In Admin, search recent accounts by ID or email, verify the customer, then enter a unique fictional transaction reference, whole MMK and a signed credit change. Check the confirmation and refresh Wallet. Corrections use a new reference. Review is limited to older pending submissions. Do not transfer real money during testing.
 
 Choose a project, optional saved character, notes and stills. Add, repeat, remove or move images. Each scene keeps its own caption and 1–10 second duration when moved. Submit once and check History. Download the MP4. Check the wallet for reserve and capture events. The latest 100 entries per category are displayed. Avoid selecting a proof as a scene.
 

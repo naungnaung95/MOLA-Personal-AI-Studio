@@ -27,6 +27,10 @@ def smoke():
             page.reload()
             expect(project).to_contain_text("Test storyboard")
             expect(page.get_by_role("button", name="Admin", exact=True)).to_have_count(0)
+            page.get_by_role("button", name="Wallet", exact=True).click()
+            contact = page.get_by_role("link", name="Contact @MOLA_Suppor_t on Telegram")
+            expect(contact).to_have_attribute("href", "https://t.me/MOLA_Suppor_t")
+            expect(page.locator("input[type=file]")).to_have_count(0)
             page.get_by_role("button", name="Sign out").click()
             expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
         finally:

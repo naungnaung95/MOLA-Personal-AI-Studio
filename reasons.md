@@ -65,3 +65,5 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 25. Keep the tested pilot isolated from Personal Edition and retain the branch history in a merge commit. The successful restore used a disposable database. It does not establish recovery of remote media or validate production infrastructure.
 
 26. Expire images and videos by their own creation times. The API enforces the cutoff independently of the hourly storage sweep. Keep zero-byte metadata rows so financial, character and job references survive. Clear quota usage only after storage confirms removal. Retry failed deletions and leave audio untouched. Portraits and payment proof images share the image classification and therefore expire too.
+
+27. A direct Telegram link lets customers choose what to share. The URL carries no account identifiers. Record whole MMK and credits separately because a price schedule has not been supplied. Enforce unique references, account role checks and balance limits in the database transaction. Corrections create new entries so operators can trace earlier decisions.

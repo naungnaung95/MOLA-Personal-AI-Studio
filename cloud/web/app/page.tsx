@@ -2,9 +2,9 @@
 import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useState,FormEvent} from "react"
 
-type User = {email:string,role:string,balance:number,reserved:number}
+type User = {id:string,email:string,role:string,balance:number,reserved:number}
 type Item = {id:string,name:string,kind:string,status:string,created:number,
-  proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
+  amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
 type Lists = Record<string,Item[]>
@@ -21,6 +21,7 @@ async function api(path:string, data?:object) {
 export default function Home(){
   const [user,setUser]=useState<User>()
   const [lists,setLists]=useState<Lists>({})
+  const [search,setSearch]=useState("")
   const [page,setPage]=useState("Studio")
   const [register,setRegister]=useState(false)
   const [reset,setReset]=useState(false)
@@ -40,7 +41,7 @@ export default function Home(){
     const studio=await api("studio")
     if(me.role==="admin"){
       const admin=await api("admin")
-      Object.assign(studio,{admin:admin.payments,users:admin.users,queue:admin.jobs,
+      Object.assign(studio,{manualLog:admin.manual,admin:admin.payments,users:admin.users,queue:admin.jobs,
         audit:admin.audit,budgets:admin.budgets,unsettled:admin.unsettled,usage:admin.usage})
     }
     setLists(studio)
@@ -158,8 +159,14 @@ export default function Home(){
       <label>Appearance, clothing, voice and personality<textarea name="bible" required/></label>
       <label>Portrait<select name="portrait"><option value="">No image</option>{options}</select></label><button>Save character</button></form>
       {rows("characters").map(a=><article key={a.id}><b>{a.name}</b> · {a.bible}</article>)}</>}
-    {page==="Wallet"&&<><form onSubmit={submit("payments")}><h2>10 demo credits</h2><p>Use fictional references and test images only. Do not send money.</p>
-      <label>Reference<input name="reference" required minLength={4}/></label><label>Test proof from Library<select name="proof" required>{options}</select></label><button>Submit for review</button></form>
+    {page==="Wallet"&&<><article>
+      <h2>Buy credits</h2>
+      <p>Contact the administrator for pricing and manual verification. Pilot only. Do not send real money.</p>
+      <p>Your MOLA ID · <code>{user.id}</code></p>
+      <a className="telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact @MOLA_Suppor_t on Telegram</a>
+      <p>Share your MOLA ID in the chat. Never share a password or recovery code. No receipt upload is required.</p>
+    </article>
+      {rows("manual").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.reference} · {a.amount_mmk} MMK · {a.delta} credits</article>)}
       {rows("payments").map(a=><article key={a.id}>{a.reference} · {a.status}</article>)}
       {rows("wallet_transactions").map(a=><article key={a.id}>{a.event.split(":")[0]} · change {a.delta} · held change {a.held}</article>)}</>}
     {page==="Review"&&<>{!rows("admin").length&&"No pending reviews."}{rows("admin").map(a=><article key={a.id}>
@@ -174,6 +181,28 @@ export default function Home(){
     </form>}
     {page==="Admin"&&user.role==="admin"&&<>
       <button onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh dashboard</button>
+      <h2>Manual transactions</h2>
+      <p>Verify the transaction yourself. Use fictional payments during testing.</p>
+      <label>Find a customer by email or MOLA ID<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
+      {search.trim()&&rows("users").filter(u=>u.role==="customer"&&!u.suspended&&
+        [u.email,u.id].some(v=>v.toLowerCase().includes(search.trim().toLowerCase()))).map(u=>
+        <form key={u.id} onSubmit={e=>{
+          e.preventDefault()
+          const form=e.currentTarget, fields=new FormData(form)
+          const delta=Number(fields.get("delta")), amount_mmk=Number(fields.get("amount_mmk"))
+          const reference=String(fields.get("reference")).trim()
+          if(!delta){setNote("Enter a nonzero credit change.");return}
+          if(confirm("Record "+reference+" for "+u.email+" · "+amount_mmk+" MMK · "+delta+" credits?"))
+            void act("admin/manual/"+u.id,{delta,amount_mmk,reference,confirmed:true},form)
+        }}>
+          <b>{u.email}</b><p>{u.id}</p>
+          <label>Unique transaction reference<input name="reference" minLength={4} maxLength={64} required/></label>
+          <label>Amount in MMK (0 for a correction)<input name="amount_mmk" type="number" min={0} max={1000000000000} required/></label>
+          <label>Credits to add or deduct (use minus to deduct)<input name="delta" type="number" min={-100000} max={100000} required/></label>
+          <button>Record verified transaction</button>
+        </form>)}
+      <h2>Recent transactions</h2>
+      {rows("manualLog").map(r=><article key={r.id}>{new Date(r.created*1000).toLocaleString()} · {r.email} · {r.reference} · {r.amount_mmk} MMK · {r.delta} credits</article>)}
       <h2>Accounts</h2>
       {rows("users").map(u=><article key={u.id}>{u.email} · {u.role}
         {u.role==="customer"&&<button onClick={()=>{
