@@ -1,0 +1,34 @@
+name: R2 staging check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'naungnaung95/MOLA-Personal-AI-Studio'
+    environment: mola-staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install storage dependencies and run offline tests
+        working-directory: cloud/api
+        run: |
+          python -m pip install 'boto3>=1.36,<2' 'Pillow>=12,<14'
+          python -m unittest -q test_r2_check
+      - name: Verify a temporary object in private R2 storage
+        working-directory: cloud/api
+        env:
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_EC2_METADATA_DISABLED: 'true'
+          AWS_MAX_ATTEMPTS: '2'
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        run: python r2_check.py
