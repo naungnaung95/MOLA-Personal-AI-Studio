@@ -56,3 +56,31 @@ class TestProbe(unittest.TestCase):
         for error in (None, TimeoutError()):
             self.client.head_object.side_effect = error
             self.assertIn("Cleanup unconfirmed", r2_check.check())
+
+    def test_fixed_provider_advice(self):
+        for code, expected in (("AccessDenied", "Object Read & Write"),
+                               ("SignatureDoesNotMatch", "Signature mismatch"),
+                               ("InvalidAccessKeyId", "S3 Access Key ID"),
+                               ("NoSuchBucket", "Bucket missing"),
+                               ("private-code", "HTTP 403")):
+            failure = RuntimeError("private-detail")
+            failure.response = {"Error": {"Code": code, "Message": "private-message"},
+                                "ResponseMetadata": {"HTTPStatusCode": 403}}
+            self.client.put_object.side_effect = failure
+            result = r2_check.check()
+            self.assertIn(expected, result)
+            self.assertNotIn("private", result)
+        self.client.delete_object.assert_not_called()
+
+    def test_no_arbitrary_http_status_in_output(self):
+        failure = RuntimeError("private-detail")
+        failure.response = {"ResponseMetadata": {"HTTPStatusCode": "private-status"}}
+        self.assertNotIn("private", r2_check.diagnostic(failure))
+
+    def test_read_and_cleanup_failures_reported_together(self):
+        self.client.get_object.side_effect = TimeoutError()
+        self.client.delete_object.side_effect = RuntimeError("private-detail")
+        result = r2_check.check()
+        self.assertIn("Read failed", result)
+        self.assertIn("Cleanup unconfirmed", result)
+        self.assertNotIn("private", result)
