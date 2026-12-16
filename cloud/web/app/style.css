@@ -16,3 +16,6 @@ button:hover,button[aria-current=true]{background:#064773;color:white}
 button:disabled{opacity:.5;cursor:default}
 a{text-decoration:underline;color:#006899}
 p,header{color:#45647c;margin:.65rem 0}
+
+.telegram{display:inline-block;background:#006fac;color:white;padding:.75rem 1rem;border-radius:10px;text-decoration:none;margin:.6rem 0}
+.telegram:hover,.telegram:focus-visible{background:#064773}

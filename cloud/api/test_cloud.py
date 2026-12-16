@@ -1,5 +1,6 @@
 import os
 import tempfile
+from pathlib import Path
 import unittest
 from fastapi.testclient import TestClient
 from db import schema, transaction, url
@@ -21,6 +22,7 @@ class Suite(unittest.TestCase):
                 d.run("TRUNCATE users,provider_budgets CASCADE")
             else:
                 d.conn.executescript(schema())
+                d.conn.executescript(Path(__file__).with_name("manual.sql").read_text())
                 d.run("ALTER TABLE users ADD COLUMN recovery_hash TEXT")
         self.a = self.account("a")
 
@@ -45,7 +47,13 @@ class Suite(unittest.TestCase):
         Image.new("RGB",(64,64),"blue").save(data,"PNG")
         c = self.a
         key = c.post("/api/assets",files={"file":("a.png",data.getvalue(),"image/png")}).json()["id"]
-        payment = c.post("/api/payments",json={"reference":"Test001","proof":key}).json()["id"]
+        # Simulate a pending record created by the previous release.
+        from db import now, uid
+        payment = uid()
+        owner = c.get("/api/me").json()["id"]
+        with transaction() as d:
+            d.run("""INSERT INTO payments(id,owner,reference,proof,credits,created)
+                  VALUES(:i,:o,'TEST001',:p,10,:n)""", i=payment,o=owner,p=key,n=now())
         route = "/api/admin/payment/"+payment+"?approve=true"
         assert c.post(route).status_code==403
         b = self.account("b")
@@ -331,3 +339,29 @@ class Suite(unittest.TestCase):
             self.assertEqual(retention.purge(), 1)
             delete.assert_called_with(Bucket="test-bucket", Key=key)
             self.assertEqual(retention.purge(), 0)
+
+    def test_manual_transactions(self):
+        c = self.a
+        self.assertEqual(c.post("/api/payments", json={}).status_code, 404)
+        owner = c.get("/api/me").json()["id"]
+        route = "/api/admin/manual/" + owner
+        data = dict(reference="Demo-001", amount_mmk=15000, delta=12, confirmed=True)
+        self.assertEqual(c.post(route, json=data).status_code, 403)
+        admin = self.account("operator")
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin' WHERE email='operator@example.org'")
+        self.assertEqual(admin.post(route, json={**data,"confirmed":False}).status_code, 422)
+        self.assertEqual(admin.post(route, json=data).status_code, 200)
+        self.assertEqual(admin.post(route, json={**data,"reference":"DEMO-001"}).status_code, 409)
+        with transaction() as d:
+            from main import credit
+            credit(d, owner, "test-reserve", 0, 3)
+        debit = dict(reference="Demo-002", amount_mmk=0, delta=-10, confirmed=True)
+        self.assertEqual(admin.post(route, json=debit).status_code, 409)
+        self.assertEqual(admin.post(route, json={**debit,"delta":-9}).status_code, 200)
+        self.assertEqual(c.get("/api/me").json()["balance"], 3)
+        self.assertEqual(len(c.get("/api/studio").json()["manual"]), 2)
+        self.assertEqual(admin.get("/api/studio").json()["manual"], [])
+        overview = admin.get("/api/admin").json()
+        self.assertEqual(len(overview["manual"]), 2)
+        self.assertEqual(len([a for a in overview["audit"] if a["action"]=="manual credit adjustment"]), 2)

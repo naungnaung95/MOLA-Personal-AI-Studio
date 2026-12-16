@@ -222,6 +222,8 @@ def studio(user=USER,db=DB):
         for item in result[table]:
             if item[field] in expired:
                 item[field] = None
+    result["manual"] = db.rows("""SELECT id,reference,amount_mmk,delta,created
+        FROM manual_transactions WHERE owner=:o ORDER BY created DESC LIMIT 100""", o=user["id"])
     return result
 
 
@@ -302,20 +304,29 @@ def credit(db,owner,event,delta,held):
            i=uid(),o=owner,e=event,d=delta,h=held,n=now())
 
 
-class Payment(Input):
-    reference: str = Field(min_length=4,max_length=64,pattern="^[a-zA-Z0-9-]+$")
-    proof: UUID
+class ManualEntry(Input):
+    reference: str = Field(min_length=4, max_length=64, pattern="^[a-zA-Z0-9-]+$")
+    amount_mmk: int = Field(strict=True, ge=0, le=10**12)
+    delta: int = Field(strict=True, ge=-100000, le=100000)
+    confirmed: bool = Field(strict=True)
 
 
-@app.post("/api/payments")
-def payment(data: Payment,user=USER,db=DB):
-    require(owned(db,"assets",data.proof,user["id"])["kind"]=="image")
+@app.post("/api/admin/manual/{customer}")
+def record_manual(customer: UUID, data: ManualEntry, user=ADMIN, db=DB):
+    require(data.confirmed and data.delta != 0, 422)
+    owner = str(customer)
+    require(db.one("SELECT id FROM users WHERE id=:o AND role='customer' AND suspended=0"
+                   + db.lock, o=owner), 404)
+    ref = data.reference.upper()
+    require(not db.one("SELECT id FROM payments WHERE reference=:r", r=ref))
     key = uid()
-    require(db.run("""INSERT INTO payments(id,owner,reference,proof,credits,created)
-        VALUES(:i,:o,:r,:p,10,:n) ON CONFLICT(reference) DO NOTHING""",
-        i=key,o=user["id"],r=data.reference.upper(),p=str(data.proof),n=now()).rowcount)
-    audit(db,user,"submitted",key)
-    return {"id":key}
+    require(db.run("""INSERT INTO manual_transactions
+        (id,owner,actor,reference,amount_mmk,delta,created)
+        VALUES(:i,:o,:a,:r,:m,:d,:t) ON CONFLICT(reference) DO NOTHING""",
+        i=key, o=owner, a=user["id"], r=ref, m=data.amount_mmk, d=data.delta, t=now()).rowcount)
+    credit(db, owner, "manual:" + key, data.delta, 0)
+    audit(db, user, "manual credit adjustment", key)
+    return {"id": key}
 
 
 @app.get("/api/admin")
@@ -323,6 +334,8 @@ def overview(user=ADMIN,db=DB):
     return {"users":db.rows("SELECT id,email,role,suspended FROM users ORDER BY created DESC LIMIT 100"),
             "payments":db.rows("""SELECT p.*, a.created AS proof_created FROM payments p
                 JOIN assets a ON a.id=p.proof WHERE p.status='pending'"""),
+            "manual":db.rows("""SELECT m.*,u.email FROM manual_transactions m
+                JOIN users u ON u.id=m.owner ORDER BY m.created DESC LIMIT 100"""),
             "jobs":db.rows("SELECT id,status,attempts FROM jobs ORDER BY created DESC LIMIT 100"),
             "unsettled":db.rows("SELECT * FROM provider_requests WHERE status != 'closed' ORDER BY month,id LIMIT 100"),
             "usage":db.rows("SELECT * FROM provider_usage ORDER BY created DESC LIMIT 100"),
