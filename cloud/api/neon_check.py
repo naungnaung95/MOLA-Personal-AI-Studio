@@ -3,6 +3,7 @@ import hashlib
 import logging
 import os
 import re
+import ssl
 from urllib.parse import unquote, urlsplit, parse_qsl
 
 
@@ -47,7 +48,7 @@ def parameters(value):
         raise UrlError("Duplicate or unsupported URL options. Use only sslmode=require and channel_binding=require.")
     return dict(host=host, port=5432, dbname=url.path[1:], user=unquote(url.username),
                 password=unquote(url.password), connect_timeout=15, sslmode="verify-full",
-                sslrootcert="system", channel_binding="require", application_name="mola-staging-check")
+                sslrootcert=ssl.get_default_verify_paths().cafile or "system", channel_binding="require", application_name="mola-staging-check")
 
 
 def verify(conn):
@@ -61,6 +62,39 @@ def verify(conn):
         return result[2]
 
 
+def failure_message(exc, stage):
+    """Use only fixed messages. Driver errors can contain connection details."""
+    state = getattr(exc, "sqlstate", None)
+    known = {
+        "28P01": "Authentication failed. Check the staging role and password.",
+        "28000": "Staging login rejected. Check the role and access rules.",
+        "3D000": "Database unavailable. Check the selected staging database.",
+        "42501": "The role lacks permission for the staging check.",
+        "57014": "Staging query canceled or timed out.",
+    }
+    if state in known:
+        return known[state]
+    if stage == "driver":
+        return "PostgreSQL driver could not be loaded."
+    if stage == "query":
+        return "Connected to staging but the read-only query or transaction failed."
+    # libpq connection errors can arrive without a SQLSTATE.
+    detail = str(exc).lower()
+    for patterns, message in (
+        (("password authentication failed", "authentication failed", "no password supplied"), known["28P01"]),
+        (("channel binding", "channel_binding"), "Channel binding failed. Check client and endpoint support."),
+        (("certificate", "sslrootcert"), "TLS certificate validation failed. Check the runner CA bundle."),
+        (("ssl error", "tls handshake", "ssl connection"), "TLS negotiation failed."),
+        (("translate host", "resolve host", "getaddrinfo", "name resolution"), "DNS lookup failed for staging."),
+        (("timeout", "timed out"), "Staging connection timed out."),
+        (("connection refused", "network is unreachable", "no route to host"), "Runner cannot reach staging."),
+        (("ip address is not allowed", "not in the allowlist"), "Staging network policy rejected the runner."),
+    ):
+        if any(pattern in detail for pattern in patterns):
+            return message
+    return "Staging connection failed before the read-only query. Check Neon connection logs."
+
+
 def main():
     logging.disable(logging.CRITICAL)
     try:
@@ -69,16 +103,15 @@ def main():
         return str(exc)
     except ValueError:
         return "Check NEON_DATABASE_URL in mola-staging. Copy the direct PostgreSQL URL with pooling off."
+    stage = "driver"
     try:
         import psycopg
+        stage = "connect"
         with psycopg.connect(**settings) as conn:
+            stage = "query"
             migrated = verify(conn)
     except Exception as exc:
-        return {"28P01": "Authentication failed. Check the staging role and password.",
-                "3D000": "Database unavailable. Check the selected staging database.",
-                "42501": "The role lacks permission for the staging check."}.get(
-                    getattr(exc, "sqlstate", None),
-                    "Database check failed. Check the endpoint, TLS, role and network access.")
+        return failure_message(exc, stage)
     print("Encrypted read-only query passed.")
     print("Migration table detected." if migrated else "No migration table detected. No changes made.")
     return None

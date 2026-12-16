@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest.mock import patch, MagicMock
 
-from neon_check import parameters, verify, main
+from neon_check import parameters, verify, main, failure_message
 
 SAMPLE = "postgresql://tester:test%40only@ep-demo-001.ap-southeast-1.aws.neon.tech/neondb"
 
@@ -77,6 +77,38 @@ class TestNeon(unittest.TestCase):
         conn.execute.return_value.fetchone.return_value = (1, "off", False)
         with self.assertRaises(RuntimeError):
             verify(conn)
+
+    def test_no_sqlstate_diagnostics(self):
+        for detail, expected in [
+            ("password authentication failed for user", "Authentication failed"),
+            ("SSL error: certificate verify failed", "TLS certificate"),
+            ("channel binding required", "Channel binding"),
+            ("could not translate host name", "DNS"),
+            ("connection timeout expired", "timed out"),
+            ("connection refused", "cannot reach"),
+            ("unknown", "before the read-only query"),
+        ]:
+            result = failure_message(RuntimeError(detail + " " + SAMPLE), "connect")
+            self.assertIn(expected, result)
+            for private in ("ep-demo", "tester", "test%40only", SAMPLE):
+                self.assertNotIn(private, result)
+
+    def test_failure_stage_and_sqlstate(self):
+        exc = RuntimeError(SAMPLE)
+        self.assertIn("driver", failure_message(exc, "driver"))
+        self.assertIn("Connected to staging", failure_message(exc, "query"))
+        exc.sqlstate = "42501"
+        self.assertIn("permission", failure_message(exc, "query"))
+        self.assertNotIn(SAMPLE, failure_message(exc, "query"))
+
+    def test_runner_trust_store(self):
+        for path in ("/example/ca.pem", None):
+            with patch("neon_check.ssl.get_default_verify_paths") as paths:
+                paths.return_value.cafile = path
+                settings = parameters(SAMPLE)
+                self.assertEqual(settings["sslrootcert"], path or "system")
+                self.assertEqual(settings["sslmode"], "verify-full")
+                self.assertEqual(settings["channel_binding"], "require")
 
     def test_redacted_error(self):
         driver = MagicMock()
