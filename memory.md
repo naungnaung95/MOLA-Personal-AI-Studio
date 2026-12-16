@@ -136,3 +136,5 @@ Next action after the owner-approved pilot merge is to validate private staging 
 43. 2026-12-16 • Investigated the Codespaces registration 403 on main a9ab73f. Added a narrow origin check for the forwarded 8080 preview and regression tests for registration, login and rejected requests. Updated the Burmese README. All 19 test_cloud tests passed locally with temporary SQLite. Live Codespaces headers and PostgreSQL registration remain unverified.
 
 44. 2026-12-16 • Confirmed PR #16 merged with passing CI. The user still saw a generic registration error. Added a guarded localhost Host case and safe UI error categories. Local tests passed (20 SQLite backend and 5 Node tests). Actual forwarded headers, deployed version and live registration remain unverified.
+
+45. 2026-12-16 • Investigated a sign-in failure after PR #17. Added sign-in, session and dashboard errors, email trimming, autofill hints and a browser retry test. Six Node tests and three SQLite authentication tests passed locally. The live preview response and installed commit are unknown. No user credentials or live data accessed.

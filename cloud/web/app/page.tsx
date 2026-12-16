@@ -10,14 +10,16 @@ type Item = {id:string,name:string,kind:string,status:string,created:number,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
 type Lists = Record<string,Item[]>
 
-async function api(path:string, data?:object) {
+async function api(path:string, data?:object, initial=false) {
   const body = data instanceof FormData ? data : JSON.stringify(data)
   const res = await fetch("/api/"+path,{method:data?"POST":"GET",body,
-    headers:{"X-Mola":"1",...(data ? {"X-Mola-Preview":window.location.origin} : {}),...(data instanceof FormData?{}:{"Content-Type":"application/json"})}})
-  if (!res.ok && path==="register") throw Error(await registrationError(res))
+    headers:{"X-Mola":"1",...(data ? {"X-Mola-Preview":window.location.origin} : {}),...(data instanceof FormData?{}:{"Content-Type":"application/json"})}}).catch(()=>{throw Error("Connection failed ("+path.split("/")[0]+"). Reopen the preview.")})
+  if (initial && path==="me" && res.status===401) return null
+  if (!res.ok && ["register","login","me","studio","admin"].includes(path))
+    throw Error(await registrationError(res,path))
   if (!res.ok) throw Error(({401:"Please sign in again.",409:"Check your credits or duplicate submission.",
     422:"Check your fields and image format.",413:"Storage or file limit exceeded."} as Record<number,string>)[res.status] || "Request failed. Try again.")
-  return res.json()
+  return res.json().catch(()=>{throw Error("Unexpected response ("+path.split("/")[0]+"). Reopen the preview.")})
 }
 
 export default function Home(){
@@ -38,8 +40,9 @@ export default function Home(){
   const tracks=rows("assets").filter(a=>a.kind==="audio").map(a=>
     <option key={a.id} value={a.id}>WAV {a.id.slice(0,8)}</option>)
   const options=images.map(a=><option key={a.id} value={a.id}>Image {a.id.slice(0,8)}</option>)
-  async function refresh(){
-    const me:User=await api("me")
+  async function refresh(initial=false){
+    const me:User|null=await api("me",undefined,initial)
+    if(!me)return
     const studio=await api("studio")
     if(me.role==="admin"){
       const admin=await api("admin")
@@ -51,7 +54,7 @@ export default function Home(){
   }
   useEffect(()=>{
     setKey(crypto.randomUUID())
-    refresh().catch(e=>{if(!e.message.includes("sign in"))setNote(e.message)}).finally(()=>setReady(true))
+    refresh(true).catch(e=>setNote(e.message)).finally(()=>setReady(true))
   },[])
   useEffect(()=>{
     if(!user)return
@@ -91,6 +94,7 @@ export default function Home(){
       e.preventDefault()
       const form=e.currentTarget, fd=new FormData(form)
       const data=Object.fromEntries([...fd.entries()].filter(([,v])=>v!==""))
+      if(typeof data.email==="string")data.email=data.email.trim()
       if(path==="jobs"){
         let captions:string[]
         try {captions=sceneCaptions(scenes.map(s=>s.caption).join("\n"),scenes.length)}
@@ -111,9 +115,9 @@ export default function Home(){
     <h1>Turn stills into<br/>a short film.</h1><p>Storyboard preview · 720p MP4 · No paid AI calls</p>
     <form key={reset?"reset":register?"register":"login"} onSubmit={submit(reset?"reset":register?"register":"login")}>
       <h2>{reset?"Reset password":register?"Create your account":"Welcome back"}</h2>
-      <label>Email<input type="email" name="email" required/></label>
+      <label>Email<input type="email" name="email" autoComplete="username" required/></label>
       {reset&&<label>Single-use recovery code<input name="code" type="password" required autoComplete="off"/></label>}
-      <label>{reset?"New password":"Password"} · 12+ characters<input type="password" name="password" minLength={12} required/></label>
+      <label>{reset?"New password":"Password"} · 12+ characters<input type="password" name="password" autoComplete={register||reset?"new-password":"current-password"} minLength={12} required/></label>
       <button disabled={busy}>{reset?"Reset password":register?"Create account":"Sign in"}</button>
       {!reset&&<button type="button" className="light" onClick={()=>setRegister(!register)}>{register?"Use existing account":"Register"}</button>}
       {!register&&<button type="button" className="light" onClick={()=>setReset(!reset)}>{reset?"Back to login":"Forgot password?"}</button>}
