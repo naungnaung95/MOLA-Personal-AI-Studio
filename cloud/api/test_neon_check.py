@@ -1,0 +1,47 @@
+import os
+import unittest
+from unittest.mock import patch, MagicMock
+
+from neon_check import parameters, verify, main
+
+SAMPLE = "postgresql://tester:test%40only@ep-demo-001.ap-southeast-1.aws.neon.tech/neondb"
+
+
+class TestNeon(unittest.TestCase):
+    def test_secure_defaults(self):
+        settings = parameters(SAMPLE + "?sslmode=require&channel_binding=require")
+        self.assertEqual(settings["sslmode"], "verify-full")
+        self.assertEqual(settings["channel_binding"], "require")
+        self.assertEqual(settings["password"], "test@only")
+
+    def test_reject_other_hosts_and_overrides(self):
+        for bad in (None, "", SAMPLE.replace("001.", "001-pooler."),
+                    SAMPLE.replace(".tech/", ".tech.example.org/"), SAMPLE+"?host=localhost",
+                    SAMPLE+"?options=unsafe", SAMPLE+"?sslmode=disable", SAMPLE+"#fragment",
+                    SAMPLE.replace("/neondb", ":5555/neondb"), SAMPLE+"?sslmode=require&sslmode=require"):
+            with self.assertRaises(ValueError):
+                parameters(bad)
+
+    def test_read_only_first(self):
+        conn = MagicMock()
+        conn.execute.return_value.fetchone.return_value = (1, "on", False)
+        self.assertFalse(verify(conn))
+        self.assertEqual(conn.execute.call_args_list[0].args[0], "SET TRANSACTION READ ONLY")
+        conn.execute.return_value.fetchone.return_value = (1, "off", False)
+        with self.assertRaises(RuntimeError):
+            verify(conn)
+
+    def test_redacted_error(self):
+        driver = MagicMock()
+        driver.connect.side_effect = RuntimeError("private-error")
+        with patch.dict(os.environ, NEON_DATABASE_URL=SAMPLE), patch.dict("sys.modules", psycopg=driver), \
+                patch("neon_check.logging.disable"):
+            self.assertNotIn("private-error", main())
+
+    @unittest.skipUnless(os.getenv("MOLA_DISPOSABLE_TEST") == "yes", "CI disposable PostgreSQL only")
+    def test_disposable_postgres(self):
+        import psycopg
+        url = os.environ["DATABASE_URL"]
+        self.assertEqual(url, "postgresql+psycopg://postgres@127.0.0.1/mola_test")
+        with psycopg.connect(url.replace("+psycopg", "")) as conn:
+            self.assertTrue(verify(conn))

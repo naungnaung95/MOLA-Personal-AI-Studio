@@ -1,0 +1,28 @@
+name: Neon staging check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'naungnaung95/MOLA-Personal-AI-Studio'
+    runs-on: ubuntu-latest
+    environment: mola-staging
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare PostgreSQL client
+        working-directory: cloud/api
+        run: |
+          python -m pip install 'psycopg[binary]>=3.2,<4'
+          python -m unittest -q test_neon_check
+      - name: Verify encrypted read-only staging access
+        working-directory: cloud/api
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: python neon_check.py
