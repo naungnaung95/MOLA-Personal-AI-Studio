@@ -6,6 +6,7 @@ from uuid import UUID
 import hashlib
 import os
 import secrets
+import re
 from collections import defaultdict, deque
 from threading import Lock, BoundedSemaphore
 
@@ -27,10 +28,28 @@ async def invalid(request, exc):
     return JSONResponse({"detail":"Check the submitted fields"}, 422)
 
 
+def valid_write_origin(headers):
+    expected = os.environ["ORIGIN"]
+    if headers.getlist("x-mola") != ["1"]:
+        return False
+    origins = headers.getlist("origin")
+    if origins == [expected]:
+        return True
+    # Codespaces can translate a matching preview origin to the local port.
+    # Bind this exception to the configured preview and the browser's fetch context.
+    preview = re.fullmatch(r"https://([a-z0-9-]+-8080\.app\.github\.dev)", expected)
+    return (
+        preview is not None
+        and headers.getlist("host") == [preview.group(1)]
+        and headers.getlist("sec-fetch-site") == ["same-origin"]
+        and origins in (["http://localhost:8080"], ["https://localhost:8080"])
+    )
+
+
 @app.middleware("http")
 async def guard(req: Request, call_next):
     if req.method != "GET":
-        if req.headers.get("origin") != os.environ["ORIGIN"] or req.headers.get("x-mola") != "1":
+        if not valid_write_origin(req.headers):
             return JSONResponse({"detail":"Origin rejected"}, 403)
         ip = req.client.host
         with mutex:
