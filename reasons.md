@@ -83,3 +83,9 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 34. The direct URL validation error occurs before authentication. Check the copied value for a pooled hostname, shell commands, quotes, whitespace or unsupported options before changing passwords. The Node runtime warning came from successful setup actions. Keep the URL out of logs and chat.
 
 35. A second generic validation failure cannot distinguish a pooled endpoint from a formatting problem. PR #10 recognizes a single quoted URL or quoted psql example as plain text, without shell execution. Fixed diagnostic messages avoid printing credentials or raw parser errors. Keep direct-host, TLS and read-only checks. Start a new workflow after merging to test the changed code.
+
+36. The pooled hostname explains this failure. Turning off pooling in the Neon connection dialog changes the URL offered for copying. GitHub still uses its saved value until the environment secret is updated. Use a fresh direct URL from staging to avoid accidentally retaining a production hostname. No password reset or database rename is needed.
+
+37. The repeated failure identifies the hostname pattern but cannot establish which secret was edited. Compare only the host between @ and the database path with the staging compute, then replace the environment secret. Avoid sharing the connection string or changing passwords. A new run on main can verify the updated configuration independently of earlier attempts.
+
+38. Repeated failures before login gave no evidence about password validity. PR #12 changes only the staging probe. Removing a single pooler suffix from the first hostname label leaves the password unchanged. Comparing the direct hostname digest with the verified staging value and requiring neondb prevents accidental connections to another branch. Recheck the compute in Neon before updating the digest if the endpoint changes. TLS verification and read-only SQL remain mandatory.
