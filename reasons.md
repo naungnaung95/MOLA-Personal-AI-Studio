@@ -63,3 +63,5 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 24. A wrapping label can include the text of newly rendered options. Name the project combobox independently of its options. Reloading before the second assertion checks persistence beyond component state.
 
 25. Keep the tested pilot isolated from Personal Edition and retain the branch history in a merge commit. The successful restore used a disposable database. It does not establish recovery of remote media or validate production infrastructure.
+
+26. Expire images and videos by their own creation times. The API enforces the cutoff independently of the hourly storage sweep. Keep zero-byte metadata rows so financial, character and job references survive. Clear quota usage only after storage confirms removal. Retry failed deletions and leave audio untouched. Portraits and payment proof images share the image classification and therefore expire too.

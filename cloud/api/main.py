@@ -1,4 +1,5 @@
 import storage
+import retention
 from fastapi import UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from uuid import UUID
@@ -196,6 +197,8 @@ def owned(db, table, key, owner):
     # Table names are internal constants.
     item = db.one(f"SELECT * FROM {table} WHERE id=:i AND owner=:o",i=str(key),o=owner)
     require(item,404)
+    if table == "assets":
+        require(retention.remaining(item) != 0, 410)
     return item
 
 
@@ -206,9 +209,20 @@ def audit(db,user,action,target):
 
 @app.get("/api/studio")
 def studio(user=USER,db=DB):
-    return {table:db.rows(f"SELECT * FROM {table} WHERE owner=:o ORDER BY created DESC LIMIT 100",
-                         o=user["id"]) for table in
-            ("projects","characters","prompts","jobs","assets","payments","wallet_transactions")}
+    result = {table:db.rows(f"SELECT * FROM {table} WHERE owner=:o ORDER BY created DESC LIMIT 100",
+                            o=user["id"]) for table in
+              ("projects","characters","prompts","jobs","payments","wallet_transactions")}
+    cutoff = now() - retention.LIFETIME
+    result["assets"] = db.rows(f"""SELECT * FROM assets WHERE owner=:o AND size>0
+        AND NOT ({retention.DUE}) ORDER BY created DESC LIMIT 100""", o=user["id"], cutoff=cutoff)
+    expired = {a["id"] for a in db.rows(
+        f"SELECT id FROM assets WHERE owner=:o AND ({retention.DUE} OR size=0)",
+        o=user["id"], cutoff=cutoff)}
+    for table, field in (("jobs", "result"), ("characters", "portrait"), ("payments", "proof")):
+        for item in result[table]:
+            if item[field] in expired:
+                item[field] = None
+    return result
 
 
 class Name(Input):
@@ -267,9 +281,11 @@ def upload(file: UploadFile,user=USER,db=DB):
 
 
 def download(item):
+    ttl = retention.remaining(item)
+    require(ttl != 0, 410)
     key = item["id"]
     if storage.remote():
-        return RedirectResponse(storage.signed(key))
+        return RedirectResponse(storage.signed(key, min(90, ttl or 90)))
     return FileResponse(storage.path(key),filename=key+{"video":".mp4","audio":".wav","image":".jpg"}[item["kind"]])
 
 
@@ -305,7 +321,8 @@ def payment(data: Payment,user=USER,db=DB):
 @app.get("/api/admin")
 def overview(user=ADMIN,db=DB):
     return {"users":db.rows("SELECT id,email,role,suspended FROM users ORDER BY created DESC LIMIT 100"),
-            "payments":db.rows("SELECT * FROM payments WHERE status='pending'"),
+            "payments":db.rows("""SELECT p.*, a.created AS proof_created FROM payments p
+                JOIN assets a ON a.id=p.proof WHERE p.status='pending'"""),
             "jobs":db.rows("SELECT id,status,attempts FROM jobs ORDER BY created DESC LIMIT 100"),
             "unsettled":db.rows("SELECT * FROM provider_requests WHERE status != 'closed' ORDER BY month,id LIMIT 100"),
             "usage":db.rows("SELECT * FROM provider_usage ORDER BY created DESC LIMIT 100"),

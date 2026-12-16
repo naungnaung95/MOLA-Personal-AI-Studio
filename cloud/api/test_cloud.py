@@ -285,3 +285,49 @@ class Suite(unittest.TestCase):
             self.assertEqual(self.a.post("/api/login", json=credentials).status_code, 401)
         with transaction() as d:
             self.assertEqual(d.one("SELECT count(*) AS n FROM sessions")["n"], 1)
+
+    def test_retention(self):
+        import retention
+        import storage
+        from worker import tick
+        from unittest.mock import patch
+        self.enqueue()
+        self.assertTrue(tick())
+        audio = self.a.post("/api/assets", files={"file": ("v.wav", self.wav(), "audio/wav")}).json()["id"]
+        studio = self.a.get("/api/studio").json()
+        photo = studio["payments"][0]["proof"]
+        video = studio["jobs"][0]["result"]
+        cutoff = 2000000000
+        with transaction() as d:
+            d.run("UPDATE assets SET created=:c", c=cutoff-retention.LIFETIME)
+        with patch("retention.now", return_value=cutoff-1):
+            self.assertEqual(retention.purge(), 0)
+            self.assertEqual(self.a.get("/api/assets/"+photo).status_code, 200)
+        with patch("retention.now", return_value=cutoff):
+            for key in (photo, video):
+                self.assertEqual(self.a.get("/api/assets/"+key).status_code, 410)
+            self.assertEqual(retention.purge(), 2)
+            self.assertEqual(retention.purge(), 0)
+            for key in (photo, video):
+                self.assertFalse(storage.path(key).exists())
+            self.assertEqual(self.a.get("/api/assets/"+audio).status_code, 200)
+            data = self.a.get("/api/studio").json()
+            self.assertEqual([a["id"] for a in data["assets"]], [audio])
+            self.assertIsNone(data["jobs"][0]["result"])
+            self.assertEqual(data["payments"][0]["status"], "approved")
+            self.assertIsNone(data["payments"][0]["proof"])
+
+    def test_remote_retention_retry(self):
+        from unittest.mock import patch
+        import retention
+        key = self.funded()
+        with transaction() as d:
+            d.run("UPDATE assets SET created=0")
+        with patch("storage.remote", return_value="test-bucket"), patch("storage.client") as client:
+            delete = client.return_value.delete_object
+            delete.side_effect = [TimeoutError(), {}]
+            with self.assertLogs(level="ERROR"):
+                self.assertEqual(retention.purge(), 0)
+            self.assertEqual(retention.purge(), 1)
+            delete.assert_called_with(Bucket="test-bucket", Key=key)
+            self.assertEqual(retention.purge(), 0)
