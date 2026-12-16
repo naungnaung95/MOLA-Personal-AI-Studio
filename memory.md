@@ -122,3 +122,5 @@ Next action after the owner-approved pilot merge is to validate private staging 
 36. 2026-12-16 • Confirmed #9 and #10 reached main. Inspected Neon staging check run 49739752004, job 153225424035 at 51cea40. The validator detected a pooled endpoint before connecting. Documented how to replace the staging environment secret and retry. No database changes. Live verification remains pending.
 
 37. 2026-12-16 • Retried run 49739752004 after the owner reported saving the update. Job 153230697478 still detected a pooled hostname before any database connection. Verified the staging compute's direct hostname via Neon metadata. The stored secret could not be inspected. A direct URL in the mola-staging environment still needs verification.
+
+38. 2026-12-16 • Retried run 49739752004. Job 153234125928 rejected a pooled hostname before authentication. Opened #12 to accept either URL form only for the verified staging compute and neondb. Eight offline tests passed and one disposable PostgreSQL test was skipped locally. Tested both real host formats offline with dummy credentials. After merge, start a new manual run on main. No database writes or deployment.
