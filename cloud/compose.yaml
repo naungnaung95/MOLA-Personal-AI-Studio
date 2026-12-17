@@ -34,6 +34,9 @@ services:
     restart: "no"
   backend:
     <<: *app
+    environment:
+      <<: *app_env
+      KIE_ENABLED: ${KIE_ENABLED:-0}
     healthcheck:
       test: ["CMD","python","-c","import urllib.request as u; u.urlopen('http://localhost:8000/api/health')"]
       interval: 15s
@@ -49,6 +52,15 @@ services:
   render_worker:
     <<: *app
     command: ["python","worker.py"]
+  kie_worker:
+    <<: *app
+    profiles: ["kie"]
+    command: ["python", "kie_worker.py"]
+    restart: "no"
+    environment:
+      <<: *app_env
+      KIE_ENABLED: ${KIE_ENABLED:-0}
+      KIE_API_KEY: ${KIE_API_KEY:-}
   backup:
     profiles: ["backups"]
     build: ./backup
