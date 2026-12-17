@@ -188,6 +188,10 @@ export default function Home(){
       <form onSubmit={submit("jobs")}><h2>Storyboard export</h2>
         <label>Project<select aria-label="Project" name="project" required>{rows("projects").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Character notes<select name="character"><option value="">None</option>{rows("characters").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>Frame ratio<select name="frame_ratio" defaultValue="16:9">
+          <option value="16:9">16:9 · Landscape (1280 × 720)</option>
+          <option value="9:16">9:16 · Portrait (720 × 1280)</option>
+        </select></label>
         <label>Scene notes<textarea name="prompt" required/></label>
         <label>Add image · {scenes.length}/18</label>
         <div className="image-picker" role="group" aria-label="Choose scene images from Library">

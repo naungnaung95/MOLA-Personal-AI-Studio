@@ -149,3 +149,5 @@ Next action after the owner-approved pilot merge is to validate private staging 
 
 
 50. 2026-12-17 • Added permanent Delete photo and Delete video actions to Library cards with a confirmation step. Added an authenticated owner-scoped DELETE endpoint and local/R2 storage deletion. Kept zero-size asset metadata for foreign-key history, blocked deletion of payment proofs and photos used by queued/running exports, and recorded an audit event. Deleted items disappear from the Library and any unsent scene/portrait selection. Added API and browser tests and updated the Burmese README, English user guide and decision log. Branch feature/delete-library-media; no deployment or production media changes.
+
+51. 2026-12-17 • Integrated landscape/portrait export ratio on top of the latest main branch, preserving Library photo/video deletion from PR #20. Added validated 16:9/9:16 Story input, 1280×720 and 720×1280 rendering, FFprobe dimension assertions, API validation/default tests and browser selector coverage. Updated Burmese README, English user guide and engineering decision log. No deployment, production data, credits or media changes.
