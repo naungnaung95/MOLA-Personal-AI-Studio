@@ -242,7 +242,7 @@ class Suite(unittest.TestCase):
         self.assertEqual(params["ResponseContentDisposition"], "inline")
         self.assertEqual(params["ResponseContentType"], "video/mp4")
 
-    def enqueue(self):
+    def enqueue(self, frame_ratio=None):
         from db import uid
         key = self.funded()
         project = self.a.post("/api/projects",json={"name":"test"}).json()["id"]
