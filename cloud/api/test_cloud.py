@@ -200,6 +200,11 @@ class Suite(unittest.TestCase):
         self.assertEqual(preview.headers["content-type"],"video/mp4")
         self.assertNotIn("attachment",preview.headers.get("content-disposition","").lower())
         self.assertEqual(preview.content[4:8],b"ftyp")
+        ranged = self.a.get("/api/assets/"+job["result"]+"/preview",
+                            headers={"Range":"bytes=0-31"})
+        self.assertEqual(ranged.status_code,206)
+        self.assertEqual(len(ranged.content),32)
+        self.assertRegex(ranged.headers["content-range"],r"bytes 0-31/\\d+")
         self.assertEqual(self.a.get("/api/me").json()["balance"],9)
         outsider = self.account("video-outsider")
         self.assertEqual(outsider.get("/api/assets/"+job["result"]+"/preview").status_code,404)
