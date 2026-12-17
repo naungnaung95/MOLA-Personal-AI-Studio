@@ -651,9 +651,9 @@ class Suite(unittest.TestCase):
         from unittest.mock import patch
         from worker import tick
         from ai_video import download
-        for url in ["http://fal.media/x","https://fal.media.invalid/x","https://localhost/x"]:
+        for unsafe_url in ["http://fal.media/x","https://fal.media.invalid/x","https://localhost/x"]:
             with self.assertRaises(ValueError):
-                download(url,None)
+                download(unsafe_url,None)
         data = self.pilot_job()
         with patch.dict(os.environ,MOLA_AI_VIDEO="1",FAL_CONFIGURED="1",FAL_KEY="fake"):
             job = self.a.post("/api/jobs",json=data).json()["id"]
