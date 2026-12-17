@@ -510,6 +510,16 @@ def queue(data: Story,user=USER,db=DB):
     return {"id":key}
 
 
+
+def enqueue_wan(db, user, key, encoded, data):
+    prompt=uid()
+    db.run("INSERT INTO prompts VALUES(:i,:o,:p,NULL,:b,:n)",
+           i=prompt,o=user["id"],p=str(data.project),b=data.prompt,n=now())
+    db.run("""INSERT INTO jobs(id,owner,prompt,key_id,payload,status,created)
+              VALUES(:i,:o,:p,:k,:v,'kie_queued',:n)""",
+           i=key,o=user["id"],p=prompt,k=str(data.key),v=encoded,n=now())
+    event(db,key,"kie_queued")
+
 @app.post("/api/admin/wan")
 def generate_wan(data: WanRequest, user=ADMIN, db=DB):
     require(os.getenv("KIE_ENABLED") == "1" and storage.remote(), 503)
