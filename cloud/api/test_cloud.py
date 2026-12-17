@@ -204,7 +204,7 @@ class Suite(unittest.TestCase):
                             headers={"Range":"bytes=0-31"})
         self.assertEqual(ranged.status_code,206)
         self.assertEqual(len(ranged.content),32)
-        self.assertRegex(ranged.headers["content-range"],r"bytes 0-31/\\d+")
+        self.assertRegex(ranged.headers["content-range"],r"bytes 0-31/\d+")
         self.assertEqual(self.a.get("/api/me").json()["balance"],9)
         outsider = self.account("video-outsider")
         self.assertEqual(outsider.get("/api/assets/"+job["result"]+"/preview").status_code,404)
