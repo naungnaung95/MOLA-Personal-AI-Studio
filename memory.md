@@ -146,3 +146,6 @@ Next action after the owner-approved pilot merge is to validate private staging 
 
 
 48. 2026-12-17 • Added inline MP4 playback to the Library using native video controls, a separate download link and responsive card styling. Extended the authenticated preview endpoint to serve only image/jpeg and video/mp4 inline, with explicit MIME overrides for local files and signed R2 URLs. Added rendered-video, ownership and remote-signing tests. Updated Burmese README, English user guide and engineering decision log. PR #18 remains open; CI is running. No deployment, account, credit or production media changes.
+
+
+49. 2026-12-17 • Added a Frame Ratio selector to Storyboard Export with 16:9 Landscape (1280×720) and 9:16 Portrait (720×1280). The API validates the ratio and defaults missing values to 16:9 for compatibility with existing queued jobs. FFmpeg now renders and FFprobe verifies the selected dimensions. Added API rejection, landscape-default, portrait-render and browser selector tests. Updated Burmese README, English user guide and engineering decision log. Feature branch feature/frame-ratio-selector; no deployment or production data changes.
