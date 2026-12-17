@@ -315,10 +315,14 @@ def download(item, inline=False):
     ttl = retention.remaining(item)
     require(ttl != 0, 410)
     key = item["id"]
+    media_type = {"video":"video/mp4", "image":"image/jpeg"}.get(item["kind"])
     if storage.remote():
-        return RedirectResponse(storage.signed(key, min(90, ttl or 90), inline=inline))
+        return RedirectResponse(storage.signed(
+            key, min(90, ttl or 90), inline=inline,
+            content_type=media_type if inline else None))
     if inline:
-        return FileResponse(storage.path(key), media_type="image/jpeg")
+        require(media_type is not None, 404)
+        return FileResponse(storage.path(key), media_type=media_type)
     return FileResponse(storage.path(key),filename=key+{"video":".mp4","audio":".wav","image":".jpg"}[item["kind"]])
 
 
@@ -330,7 +334,7 @@ def asset(key: UUID,user=USER,db=DB):
 @app.get("/api/assets/{key}/preview")
 def asset_preview(key: UUID,user=USER,db=DB):
     item = owned(db,"assets",key,user["id"])
-    require(item["kind"] == "image", 404)
+    require(item["kind"] in ("image", "video"), 404)
     return download(item, inline=True)
 
 
