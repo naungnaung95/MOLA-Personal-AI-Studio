@@ -105,3 +105,7 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 45. Differentiate an initial signed-out session from a rejected login or failed post-login session. Report only endpoint labels, status codes and known rejection reasons. Preserve the password verbatim, avoid account enumeration, and keep all backend checks intact.
 
 46. Reuse one password field with a separate labelled button so people can verify typing without submitting. Switch the existing input type to preserve its value. Mask again on submission and keep recovery codes separate. No authentication or storage changes.
+
+
+## Preview private images in Library and Storyboard
+The previous native select exposed only shortened asset IDs, so customers could not identify a still before choosing it. Use a responsive thumbnail gallery for Library and scene selection, with previews on selected storyboard rows and character portraits. Serve previews through a dedicated authenticated endpoint that retains the existing owner and expiry checks. Local responses use inline JPEG content; remote object redirects override content disposition and MIME type only for the inline preview. Keep the original download route as an attachment. Browser smoke tests upload a disposable image and verify its natural dimensions in Library and Storyboard. No public bucket or unauthenticated media URL is introduced.
