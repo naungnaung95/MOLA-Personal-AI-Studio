@@ -219,9 +219,14 @@ def logout(req: Request, response: Response, user=USER, db=DB):
     return {"ok": True}
 
 
+def ai_enabled(user):
+    return (user["role"] == "admin" and os.getenv("MOLA_AI_VIDEO") == "1"
+            and os.getenv("FAL_CONFIGURED") == "1")
+
+
 @app.get("/api/me")
 def me(user=USER,db=DB):
-    return {**user,"kie_enabled":user["role"]=="admin" and os.getenv("KIE_ENABLED")=="1" and bool(storage.remote()),**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
+    return {**user,"ai_video":ai_enabled(user),"kie_enabled":user["role"]=="admin" and os.getenv("KIE_ENABLED")=="1" and bool(storage.remote()),**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
 
 
 def owned(db, table, key, owner):
@@ -460,6 +465,7 @@ def suspend(key: UUID,block: bool,user=ADMIN,db=DB):
 
 
 class Story(Input):
+    ai_consent: bool = Field(default=False, strict=True)
     voice: UUID | None = None
     music: UUID | None = None
     captions: list[str] = Field(default_factory=list, max_length=18)
@@ -483,7 +489,14 @@ def queue(data: Story,user=USER,db=DB):
     if data.durations is not None:
         require(len(data.durations) == len(data.images)
                 and all(1 <= n <= 10 for n in data.durations), 422)
-    payload = data.model_dump_json(exclude={"durations"} if data.durations is None else set())
+    exclude = {"durations"} if data.durations is None else set()
+    if data.ai_consent:
+        require(ai_enabled(user), 403)
+        require(len(data.images) == 1 and data.seconds == 5 and data.durations in (None, [5])
+                and 0 < len(data.prompt.strip()) and len(data.prompt) <= 1500, 422)
+    else:
+        exclude.add("ai_consent")
+    payload = data.model_dump_json(exclude=exclude)
     previous = db.one("SELECT id,payload FROM jobs WHERE owner=:o AND key_id=:k",o=owner,k=str(data.key))
     if previous:
         require(previous["payload"]==payload)
@@ -506,6 +519,8 @@ def queue(data: Story,user=USER,db=DB):
            c=str(data.character) if data.character else None,b=data.prompt,n=now())
     db.run("""INSERT INTO jobs(id,owner,prompt,key_id,payload,created)
               VALUES(:i,:o,:p,:k,:v,:n)""",i=key,o=owner,p=prompt,k=str(data.key),v=payload,n=now())
+    if data.ai_consent:
+        audit(db,user,"fal image-to-video consent",key)
     event(db,key,"queued")
     return {"id":key}
 

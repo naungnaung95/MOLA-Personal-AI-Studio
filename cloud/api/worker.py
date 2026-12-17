@@ -64,13 +64,25 @@ def render(story, job=None):
         width, height = frame_size(story)
         for i,key in enumerate(story["images"]):
             photo = root/f"{i}.jpg"
-            photo.write_bytes(storage.read(key))
+            source = storage.read(key)
             frames = lengths[i]*24
             filters = (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
                        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
                        f"zoompan=z='1+0.05*on/{frames}':x='iw/2-iw/zoom/2':"
                        f"y='ih/2-ih/zoom/2':d={frames}:s={width}x{height}:fps=24,"
                        f"fade=in:0:5,fade=out:{frames-5}:5")
+            input_args = []
+            if story.get("ai_consent"):
+                from ai_video import generate
+                photo = root / "generated.mp4"
+                generate(job, story, source, (width, height), photo, report_progress)
+                input_args = ["-protocol_whitelist", "file", "-f", "mov", "-threads", "2"]
+                filters = (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                           f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
+                           "setpts=PTS-STARTPTS,fps=24,tpad=stop_mode=clone:stop_duration=0.25,"
+                           f"trim=end_frame={frames}")
+            else:
+                photo.write_bytes(source)
             lines = story.get("captions", [])
             if i < len(lines) and lines[i].strip():
                 # A text file keeps customer text out of the filter grammar.
@@ -78,7 +90,7 @@ def render(story, job=None):
                 (root / "scene.srt").write_text(cue, encoding="utf-8")
                 filters += (",subtitles=scene.srt:force_style='FontName=Noto Sans Myanmar,"
                             "FontSize=18,Outline=2,MarginV=22'")
-            subprocess.run(["ffmpeg","-loglevel","error","-nostdin","-i",photo.name,
+            subprocess.run(["ffmpeg","-loglevel","error","-nostdin",*input_args,"-i",photo.name,"-an","-map","0:v:0",
                             "-vf",filters,"-pix_fmt","yuv420p","-c:v","libx264",
                             "-threads","2","-preset","veryfast",f"{i}.mp4"],
                            cwd=root,timeout=60,check=True)

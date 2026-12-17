@@ -1,7 +1,7 @@
 name: mola-cloud
 x-app: &app
   build: ./api
-  environment:
+  environment: &common_env
     DATABASE_URL: postgresql+psycopg://mola:${POSTGRES_PASSWORD:?use a random hex password}@postgres/mola
     MEDIA: /media-store
     ORIGIN: https://${SITE:-localhost}
@@ -35,7 +35,9 @@ services:
   backend:
     <<: *app
     environment:
-      <<: *app_env
+      <<: *common_env
+      MOLA_AI_VIDEO: ${MOLA_AI_VIDEO:-0}
+      FAL_CONFIGURED: ${FAL_KEY:+1}
       KIE_ENABLED: ${KIE_ENABLED:-0}
     healthcheck:
       test: ["CMD","python","-c","import urllib.request as u; u.urlopen('http://localhost:8000/api/health')"]
@@ -51,6 +53,10 @@ services:
     command: ["python","retention.py"]
   render_worker:
     <<: *app
+    environment:
+      <<: *common_env
+      MOLA_AI_VIDEO: ${MOLA_AI_VIDEO:-0}
+      FAL_KEY: ${FAL_KEY:-}
     command: ["python","worker.py"]
   kie_worker:
     <<: *app
@@ -58,7 +64,7 @@ services:
     command: ["python", "kie_worker.py"]
     restart: "no"
     environment:
-      <<: *app_env
+      <<: *common_env
       KIE_ENABLED: ${KIE_ENABLED:-0}
       KIE_API_KEY: ${KIE_API_KEY:-}
   backup:
