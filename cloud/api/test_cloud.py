@@ -161,6 +161,7 @@ class Suite(unittest.TestCase):
         self.assertTrue(self.a.get("/api/assets/"+key).is_success)
 
     def test_delete_rejects_active_storyboard_images(self):
+        self.funded()
         from db import uid
         from PIL import Image
         from io import BytesIO
