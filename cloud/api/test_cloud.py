@@ -247,9 +247,19 @@ class Suite(unittest.TestCase):
         key = self.funded()
         project = self.a.post("/api/projects",json={"name":"test"}).json()["id"]
         data = dict(key=uid(),project=project,prompt="morning",images=[key,key],seconds=1)
+        if frame_ratio is not None:
+            data["frame_ratio"] = frame_ratio
         first = self.a.post("/api/jobs",json=data).json()["id"]
         assert self.a.post("/api/jobs",json=data).json()["id"]==first
         assert self.a.get("/api/me").json()["reserved"]==1
+
+    def video_dimensions(self, data):
+        import json
+        import subprocess
+        streams = json.loads(subprocess.check_output(
+            ["ffprobe","-v","error","-show_streams","-of","json","-i","pipe:0"],
+            input=data))["streams"]
+        return streams[0]["width"], streams[0]["height"]
 
     def test_render(self):
         from worker import tick
@@ -259,6 +269,7 @@ class Suite(unittest.TestCase):
         self.assertEqual(job["status"],"complete")
         video = self.a.get("/api/assets/"+job["result"])
         self.assertEqual(video.content[4:8],b"ftyp")
+        self.assertEqual(self.video_dimensions(video.content),(1280,720))
         preview = self.a.get("/api/assets/"+job["result"]+"/preview")
         self.assertEqual(preview.status_code,200)
         self.assertEqual(preview.headers["content-type"],"video/mp4")
@@ -272,6 +283,28 @@ class Suite(unittest.TestCase):
         self.assertEqual(self.a.get("/api/me").json()["balance"],9)
         outsider = self.account("video-outsider")
         self.assertEqual(outsider.get("/api/assets/"+job["result"]+"/preview").status_code,404)
+
+    def test_portrait_render(self):
+        from worker import tick
+        self.enqueue("9:16")
+        self.assertTrue(tick())
+        job = self.a.get("/api/studio").json()["jobs"][0]
+        self.assertEqual(job["status"],"complete")
+        video = self.a.get("/api/assets/"+job["result"])
+        self.assertEqual(video.status_code,200)
+        self.assertEqual(self.video_dimensions(video.content),(720,1280))
+
+    def test_rejects_unsupported_frame_ratio(self):
+        from db import uid
+        image = self.funded()
+        project = self.a.post("/api/projects",json={"name":"test"}).json()["id"]
+        data = dict(key=uid(),project=project,prompt="morning",images=[image],seconds=1,
+                    frame_ratio="1:1")
+        before = self.a.get("/api/me").json()
+        response = self.a.post("/api/jobs",json=data)
+        self.assertEqual(response.status_code,422)
+        after = self.a.get("/api/me").json()
+        self.assertEqual(after["reserved"],before["reserved"])
 
     def test_recovery(self):
         from worker import claim,finish

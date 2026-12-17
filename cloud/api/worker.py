@@ -11,6 +11,16 @@ from db import now, transaction
 from main import credit, event, store_asset
 
 
+FRAME_SIZES = {"16:9": (1280, 720), "9:16": (720, 1280)}
+
+
+def frame_size(story):
+    ratio = story.get("frame_ratio", "16:9")
+    if ratio not in FRAME_SIZES:
+        raise ValueError("Invalid frame ratio")
+    return FRAME_SIZES[ratio]
+
+
 def durations(story):
     return story.get("durations") or [story["seconds"]] * len(story["images"])
 
@@ -41,14 +51,15 @@ def render(story):
         if shutil.disk_usage(root).free < 600_000_000:
             raise OSError("Low disk")
         parts = []
+        width, height = frame_size(story)
         for i,key in enumerate(story["images"]):
             photo = root/f"{i}.jpg"
             photo.write_bytes(storage.read(key))
             frames = durations(story)[i]*24
-            filters = ("scale=1280:720:force_original_aspect_ratio=decrease,"
-                       "pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,"
+            filters = (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                       f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
                        f"zoompan=z='1+0.05*on/{frames}':x='iw/2-iw/zoom/2':"
-                       f"y='ih/2-ih/zoom/2':d={frames}:s=1280x720:fps=24,"
+                       f"y='ih/2-ih/zoom/2':d={frames}:s={width}x{height}:fps=24,"
                        f"fade=in:0:5,fade=out:{frames-5}:5")
             lines = story.get("captions", [])
             if i < len(lines) and lines[i].strip():
@@ -73,7 +84,7 @@ def render(story):
             if len(streams) != 2 or streams[1]["codec_name"] != "aac" or abs(
                     float(streams[1]["duration"]) - sum(durations(story))) > 0.1:
                 raise ValueError("Invalid soundtrack")
-        if (info["width"],info["height"],info["codec_name"])!=(1280,720,"h264") or abs(
+        if (info["width"],info["height"],info["codec_name"])!=(width,height,"h264") or abs(
                 float(info["duration"])-sum(durations(story)))>0.1:
             raise ValueError("Invalid render")
         return (root/"out.mp4").read_bytes()
