@@ -4,7 +4,7 @@ import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useId,useState,FormEvent} from "react"
 
 type User = {id:string,email:string,role:string,balance:number,reserved:number}
-type Item = {id:string,name:string,kind:string,status:string,created:number,
+type Item = {id:string,name:string,kind:string,status:string,created:number,portrait?:string,
   amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
