@@ -1,5 +1,8 @@
 """Run only against a disposable local HTTPS stack using fictional accounts."""
 import secrets
+from io import BytesIO
+
+from PIL import Image
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -48,7 +51,26 @@ def smoke():
             page.get_by_role("button", name="Create project").click()
             project = page.get_by_role("combobox", name="Project", exact=True)
             expect(project).to_contain_text("Test storyboard")
+            page.get_by_role("button", name="Library", exact=True).click()
+            image = BytesIO()
+            Image.new("RGB", (32, 24), "blue").save(image, format="PNG")
+            page.locator('input[type="file"]').set_input_files({
+                "name": "preview.png", "mimeType": "image/png", "buffer": image.getvalue()
+            })
+            page.get_by_role("button", name="Upload", exact=True).click()
+            thumbnail = page.locator(".library-image-card img")
+            expect(thumbnail).to_be_visible()
+            expect(thumbnail).to_have_js_property("naturalWidth", 32)
+            page.get_by_role("button", name="Studio", exact=True).click()
+            choice = page.locator(".image-choice")
+            expect(choice).to_be_visible()
+            expect(choice.locator("img")).to_have_js_property("naturalWidth", 32)
+            choice.click()
+            scene_preview = page.locator(".scene-row img")
+            expect(scene_preview).to_be_visible()
+            expect(scene_preview).to_have_js_property("naturalWidth", 32)
             page.reload()
+            project = page.get_by_role("combobox", name="Project", exact=True)
             expect(project).to_contain_text("Test storyboard")
             expect(page.get_by_role("button", name="Admin", exact=True)).to_have_count(0)
             page.get_by_role("button", name="Wallet", exact=True).click()
