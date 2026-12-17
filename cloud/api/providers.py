@@ -4,10 +4,18 @@ from db import now, uid, transaction
 
 
 def reserve(key, cents):
+    with transaction() as d:
+        reserve_in(d, key, cents)
+
+
+def reserve_in(d, key, cents):
+    """Reserve within the caller's job transaction, even when it handles rejection."""
     if type(cents) is not int or not 1 <= cents <= 200:
         raise ValueError("Outside per-request policy")
     month = datetime.now(timezone.utc).strftime("%Y-%m")
-    with transaction() as d:
+    # The worker catches policy errors and commits the failed job. Undo any partial hold.
+    d.run("SAVEPOINT provider_hold")
+    try:
         d.run("INSERT INTO provider_budgets(month) VALUES(:m) ON CONFLICT DO NOTHING",m=month)
         if d.one("SELECT id FROM provider_requests WHERE status!='closed' AND month<>:m",m=month):
             raise ValueError("Unresolved earlier invoice")
@@ -17,6 +25,11 @@ def reserve(key, cents):
         if not d.run("""INSERT INTO provider_requests VALUES(:i,:m,:c,NULL,'uncertain')
             ON CONFLICT DO NOTHING""",i=key,m=month,c=cents).rowcount:
             raise ValueError("Already submitted")
+    except ValueError:
+        d.run("ROLLBACK TO SAVEPOINT provider_hold")
+        d.run("RELEASE SAVEPOINT provider_hold")
+        raise
+    d.run("RELEASE SAVEPOINT provider_hold")
 
 
 def reconcile(key, actual):

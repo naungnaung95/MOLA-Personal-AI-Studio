@@ -470,6 +470,41 @@ class Suite(unittest.TestCase):
         self.assertEqual(info["budgets"][0]["spent"], 170)
         self.assertEqual([a["target"] for a in info["audit"] if a["action"] == "provider invoice settled"], [key])
 
+    def test_wan_trial_reserves_before_submission(self):
+        from unittest.mock import patch
+        from kie_trial import create
+        from kie_worker import TRIAL, tick
+
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin' WHERE email='a@example.org'")
+        with (patch("storage.remote", return_value="test-bucket"), patch("storage.client"),
+              patch("storage.put"), patch("storage.read", return_value=b"image"),
+              patch("storage.signed", return_value="https://signed.invalid/example"),
+              patch("kie.balance", return_value=40), patch("kie.submit", return_value="task") as submit):
+            create(40)
+            self.assertTrue(tick(trial=True))
+            submit.assert_called_once()
+        with transaction() as d:
+            row = d.one("SELECT * FROM provider_requests WHERE id=:i", i=TRIAL)
+            self.assertEqual((row["estimate"], row["status"], row["external_id"]), (20, "submitted", "task"))
+            self.assertEqual(d.one("SELECT status FROM jobs WHERE id=:i", i=TRIAL)["status"], "kie_waiting")
+
+    def test_provider_hold_rollback(self):
+        from providers import reserve_in
+        from db import uid
+        key = uid()
+        with self.assertRaises(RuntimeError):
+            with transaction() as d:
+                reserve_in(d, key, 20)
+                raise RuntimeError("Job transition failed")
+        with transaction() as d:
+            self.assertIsNone(d.one("SELECT id FROM provider_requests WHERE id=:i", i=key))
+            reserve_in(d, key, 20)
+            with self.assertRaisesRegex(ValueError, "Already submitted"):
+                reserve_in(d, key, 20)
+        with transaction() as d:
+            self.assertEqual(d.one("SELECT reserved FROM provider_budgets")["reserved"], 20)
+
     def test_concurrent_provider_budget(self):
         from concurrent.futures import ThreadPoolExecutor
         from db import uid
