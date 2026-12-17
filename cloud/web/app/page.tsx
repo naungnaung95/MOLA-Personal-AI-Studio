@@ -399,8 +399,12 @@ export default function Home(){
           </div>}
 
           {page==="Library"&&<div className="page-stack media-library-layout">
+            <header className="media-page-heading">
+              <div><span className="eyebrow">YOUR WORKSPACE</span><h1>Media Studio</h1><p>Your finished videos and source files, organized in one place.</p></div>
+              <span className="count-pill">{rows("assets").length} {rows("assets").length===1?"item":"items"}</span>
+            </header>
             <section className="content-card media-library-panel output-panel">
-              <div className="library-heading-row"><div><h2>Output</h2><p>Finished videos exported from your projects.</p></div><span className="count-pill">{rows("assets").filter(a=>a.kind==="video").length} videos</span></div>
+              <div className="library-heading-row"><div><h2>Video Exports</h2><p>Finished videos ready to preview and download.</p></div><span className="count-pill">{rows("assets").filter(a=>a.kind==="video").length} videos</span></div>
               {!rows("assets").some(a=>a.kind==="video")?<div className="empty-state media-empty"><span className="empty-icon"><Glyph name="film"/></span><h3>No finished videos yet</h3><p>Your exported videos will appear here when rendering is complete.</p><button className="text-action" onClick={()=>setPage("Studio")}>Create a video <Glyph name="arrow"/></button></div>:
                 <div className="library-grid">{rows("assets").filter(a=>a.kind==="video").map(a=>
                   <article key={a.id} className="library-video-card media-card">
@@ -414,14 +418,14 @@ export default function Home(){
             </section>
 
             <section className="content-card media-library-panel import-panel">
-              <div className="library-heading-row"><div><h2>Import Library</h2><p>Photos and audio files ready for your storyboards.</p></div><span className="count-pill">{rows("assets").filter(a=>a.kind==="image"||a.kind==="audio").length} items</span></div>
+              <div className="library-heading-row"><div><h2>Media Library</h2><p>Photos and audio you can reuse in any storyboard.</p></div><span className="count-pill">{rows("assets").filter(a=>a.kind==="image"||a.kind==="audio").length} items</span></div>
               <form className="upload-form" onSubmit={submit("assets")}>
                 <div className="upload-dropzone">
                   <span className="upload-icon"><Glyph name="upload"/></span>
-                  <div><b>Choose a file from your device</b><small>JPG, PNG or WAV · Images up to 5 MB · WAV up to 36 MB</small></div>
-                  <input type="file" accept="image/jpeg,image/png,audio/wav,.wav" name="file" required/>
+                  <div><b>Add photos or audio</b><small>Choose files from your device · JPG/PNG up to 5 MB · WAV up to 36 MB</small></div>
+                  <input type="file" accept="image/jpeg,image/png,audio/wav,.wav" name="file" aria-label="Choose photos or audio" required/>
                 </div>
-                <button className="primary-button" aria-label="Upload"><Glyph name="upload"/> Upload</button>
+                <button className="primary-button" aria-label="Upload media"><Glyph name="upload"/> Upload media</button>
               </form>
               {!rows("assets").some(a=>a.kind==="image"||a.kind==="audio")?<div className="empty-state media-empty"><span className="empty-icon"><Glyph name="library"/></span><h3>Your import library is empty</h3><p>Upload photos or audio files to use them in your projects.</p></div>:
                 <div className="library-grid">{rows("assets").filter(a=>a.kind==="image"||a.kind==="audio").map(a=>a.kind==="image"?

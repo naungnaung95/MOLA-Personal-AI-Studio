@@ -57,7 +57,7 @@ def smoke():
             page.locator('input[type="file"]').set_input_files({
                 "name": "preview.png", "mimeType": "image/png", "buffer": image.getvalue()
             })
-            page.get_by_role("button", name="Upload", exact=True).click()
+            page.get_by_role("button", name="Upload media", exact=True).click()
             thumbnail = page.locator(".library-image-card img")
             expect(thumbnail).to_be_visible()
             expect(thumbnail).to_have_js_property("naturalWidth", 32)
@@ -65,6 +65,11 @@ def smoke():
             import_panel = page.locator(".import-panel")
             expect(output_panel).to_be_visible()
             expect(import_panel).to_be_visible()
+            expect(page.get_by_role("heading", name="Media Studio")).to_be_visible()
+            expect(output_panel.get_by_role("heading", name="Video Exports")).to_be_visible()
+            expect(import_panel.get_by_role("heading", name="Media Library")).to_be_visible()
+            file_input = import_panel.locator('input[type="file"]')
+            expect(file_input).to_be_visible()
             expect(output_panel.locator(".library-video-card")).to_have_count(0)
             expect(output_panel.locator(".empty-state")).to_contain_text("No finished videos yet")
             expect(import_panel.locator(".library-image-card")).to_have_count(1)
@@ -72,6 +77,11 @@ def smoke():
                 page.set_viewport_size({"width": width, "height": 900})
                 output_box = output_panel.bounding_box()
                 import_box = import_panel.bounding_box()
+                zone_box = import_panel.locator(".upload-dropzone").bounding_box()
+                file_box = file_input.bounding_box()
+                assert file_box["width"] > 180
+                assert file_box["x"] >= zone_box["x"]
+                assert file_box["x"] + file_box["width"] <= zone_box["x"] + zone_box["width"] + 1
                 if width > 900:
                     assert output_box["x"] + output_box["width"] <= import_box["x"] + 1
                 else:
