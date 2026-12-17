@@ -143,3 +143,6 @@ Next action after the owner-approved pilot merge is to validate private staging 
 
 
 47. 2026-12-17 • Replaced the Storyboard image dropdown with a visual thumbnail picker, added Library thumbnails, per-scene previews and a selected character portrait preview. Added an authenticated inline-only image preview route for local and R2 storage while retaining attachment downloads. Extended API tests and the HTTPS browser smoke test with a disposable image. Updated the Burmese README, English user guide and engineering decision log. PR #18 remains the review target; CI and live Codespaces verification are pending. No account data, credits, production media or deployment settings changed.
+
+
+48. 2026-12-17 • Added inline MP4 playback to the Library using native video controls, a separate download link and responsive card styling. Extended the authenticated preview endpoint to serve only image/jpeg and video/mp4 inline, with explicit MIME overrides for local files and signed R2 URLs. Added rendered-video, ownership and remote-signing tests. Updated Burmese README, English user guide and engineering decision log. PR #18 remains open; CI is running. No deployment, account, credit or production media changes.
