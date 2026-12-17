@@ -387,7 +387,7 @@ export default function Home(){
                   <div><b>Choose a file from your device</b><small>JPG, PNG or WAV · Images up to 5 MB · WAV up to 36 MB</small></div>
                   <input type="file" accept="image/jpeg,image/png,audio/wav,.wav" name="file" required/>
                 </div>
-                <button className="primary-button"><Glyph name="upload"/> Upload file</button>
+                <button className="primary-button" aria-label="Upload"><Glyph name="upload"/> Upload</button>
               </form>
             </section>
             <div className="library-heading-row"><div><h2>Your media</h2><p>All your uploaded files and finished videos in one place.</p></div><span className="count-pill">{rows("assets").length} items</span></div>
@@ -400,7 +400,7 @@ export default function Home(){
                   <div className="media-card-info"><div className="media-title"><b>Image {a.id.slice(0,8)}</b><span className="media-type">PHOTO</span></div>
                     <p>Expires {new Date((a.created+2592000)*1000).toLocaleDateString()}</p>
                     <div className="media-actions"><a href={"/api/assets/"+a.id}><Glyph name="download"/> Download</a>
-                      <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"image")}><Glyph name="trash"/> Delete</button></div>
+                      <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"image")}><Glyph name="trash"/> Delete photo</button></div>
                   </div>
                 </article>:a.kind==="video"?
                 <article key={a.id} className="library-video-card media-card">
@@ -408,7 +408,7 @@ export default function Home(){
                   <div className="media-card-info"><div className="media-title"><b>Video {a.id.slice(0,8)}</b><span className="media-type video-type">VIDEO</span></div>
                     <p>Expires {new Date((a.created+2592000)*1000).toLocaleDateString()}</p>
                     <div className="media-actions"><a href={"/api/assets/"+a.id}><Glyph name="download"/> Download</a>
-                      <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"video")}><Glyph name="trash"/> Delete</button></div>
+                      <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"video")}><Glyph name="trash"/> Delete video</button></div>
                   </div>
                 </article>:
                 <article key={a.id} className="media-card audio-card"><span className="upload-icon"><Glyph name="film"/></span><div><b>Audio {a.id.slice(0,8)}</b><a href={"/api/assets/"+a.id}>Download audio</a></div></article>)}</div>}
@@ -439,7 +439,7 @@ export default function Home(){
             <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>Contact the MOLA team for pricing and manual credit support.</p></div></div>
               <p className="wallet-warning">MOLA is currently in its pilot stage. Do not send real money.</p>
               <p>Your MOLA ID · <code>{user.id}</code></p>
-              <a className="telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact MOLA Support on Telegram <Glyph name="arrow"/></a>
+              <a className="telegram" aria-label="Contact @MOLA_Suppor_t on Telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact MOLA Support on Telegram <Glyph name="arrow"/></a>
               <p className="fine-print">Share your MOLA ID in the chat. Never share your password or recovery code. No receipt upload is required.</p>
             </section>
             {rows("manual").length>0&&<section className="content-card"><h2>Manual transactions</h2>{rows("manual").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.reference} · {a.amount_mmk} MMK · {a.delta} credits</article>)}</section>}
