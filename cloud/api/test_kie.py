@@ -1,6 +1,5 @@
 """Offline safety tests; no provider requests or spend."""
-import os,unittest
-from unittest.mock import patch
+import unittest
 from uuid import uuid4
 import kie
 class TestKie(unittest.TestCase):

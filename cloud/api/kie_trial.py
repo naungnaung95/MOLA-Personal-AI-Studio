@@ -4,9 +4,8 @@ from io import BytesIO
 from PIL import Image,ImageDraw
 import kie,storage
 from db import now,transaction,uid
-from kie_worker import tick
+from kie_worker import TRIAL, tick
 from main import enqueue_wan,store_asset
-TRIAL="efc5cb03-dfc1-492e-84b1-a54c762e802b"
 def landscape():
  im=Image.new("RGB",(1280,720));d=ImageDraw.Draw(im);rng=random.Random(26)
  for y in range(720):

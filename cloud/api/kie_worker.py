@@ -3,6 +3,9 @@ import json,logging,os,time
 import kie,providers,storage
 from db import now,transaction
 from main import credit,event,store_asset
+
+TRIAL="efc5cb03-dfc1-492e-84b1-a54c762e802b"
+
 def transition(db,k,s,p,delay=0):
     db.run("UPDATE jobs SET status=:s,progress=:p,lease=:l WHERE id=:i",s=s,p=p,l=now()+delay,i=k); event(db,k,s)
 def finish(db,row,data=None,provider_failed=False):
