@@ -10,15 +10,22 @@ type Item = {id:string,name:string,kind:string,status:string,created:number,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
 type Lists = Record<string,Item[]>
 
-async function api(path:string, data?:object, initial=false) {
-  const body = data instanceof FormData ? data : JSON.stringify(data)
-  const res = await fetch("/api/"+path,{method:data?"POST":"GET",body,
-    headers:{"X-Mola":"1",...(data ? {"X-Mola-Preview":window.location.origin} : {}),...(data instanceof FormData?{}:{"Content-Type":"application/json"})}}).catch(()=>{throw Error("Connection failed ("+path.split("/")[0]+"). Reopen the preview.")})
+async function api(path:string, data?:object, initial=false, method?:"GET"|"POST"|"DELETE") {
+  const requestMethod=method || (data?"POST":"GET")
+  const body = requestMethod==="DELETE" ? undefined :
+    data instanceof FormData ? data : data ? JSON.stringify(data) : undefined
+  const write=requestMethod!=="GET"
+  const res = await fetch("/api/"+path,{method:requestMethod,body,
+    headers:{"X-Mola":"1",...(write ? {"X-Mola-Preview":window.location.origin} : {}),...(data instanceof FormData?{}:{"Content-Type":"application/json"})}}).catch(()=>{throw Error("Connection failed ("+path.split("/")[0]+"). Reopen the preview.")})
   if (initial && path==="me" && res.status===401) return null
   if (!res.ok && ["register","login","me","studio","admin"].includes(path))
     throw Error(await registrationError(res,path))
-  if (!res.ok) throw Error(({401:"Please sign in again.",409:"Check your credits or duplicate submission.",
-    422:"Check your fields and image format.",413:"Storage or file limit exceeded."} as Record<number,string>)[res.status] || "Request failed. Try again.")
+  if (!res.ok) {
+    if (path.startsWith("assets/") && res.status===409)
+      throw Error("This media is still used by a payment or an active export.")
+    throw Error(({401:"Please sign in again.",409:"Check your credits or duplicate submission.",
+      422:"Check your fields and image format.",413:"Storage or file limit exceeded."} as Record<number,string>)[res.status] || "Request failed. Try again.")
+  }
   return res.json().catch(()=>{throw Error("Unexpected response ("+path.split("/")[0]+"). Reopen the preview.")})
 }
 
@@ -118,6 +125,21 @@ export default function Home(){
     } catch(e){setNote(String(e))}
     finally{setBusy(false)}
   }
+  async function removeAsset(id:string,kind:"image"|"video"){
+    if(busy)return
+    const label=kind==="image"?"photo":"video"
+    if(!confirm("Permanently delete this "+label+"? This cannot be undone."))return
+    setBusy(true)
+    setNote("Deleting…")
+    try{
+      await api("assets/"+id,undefined,false,"DELETE")
+      setLists(prev=>({...prev,assets:(prev.assets||[]).filter(a=>a.id!==id)}))
+      setScenes(prev=>prev.filter(scene=>scene.id!==id))
+      setPortrait(prev=>prev===id?"":prev)
+      setNote(label[0].toUpperCase()+label.slice(1)+" deleted.")
+    }catch(e){setNote(e instanceof Error?e.message:"Delete failed. Try again.")}
+    finally{setBusy(false)}
+  }
   function submit(path:string){
     return (e:FormEvent<HTMLFormElement>)=>{
       e.preventDefault()
@@ -211,6 +233,8 @@ export default function Home(){
           <div><b>Image {a.id.slice(0,8)}</b>
             <p>Expires {new Date((a.created+2592000)*1000).toLocaleString()}</p>
             <a href={"/api/assets/"+a.id}>Download image</a>
+            <button type="button" className="delete-asset" disabled={busy}
+              onClick={()=>void removeAsset(a.id,"image")}>Delete photo</button>
           </div>
         </article>:a.kind==="video"?
         <article key={a.id} className="library-video-card">
@@ -222,6 +246,8 @@ export default function Home(){
           <div className="library-video-info"><b>Video {a.id.slice(0,8)}</b>
             <p>Expires {new Date((a.created+2592000)*1000).toLocaleString()}</p>
             <a href={"/api/assets/"+a.id}>Download video</a>
+            <button type="button" className="delete-asset" disabled={busy}
+              onClick={()=>void removeAsset(a.id,"video")}>Delete video</button>
           </div>
         </article>:
         <article key={a.id}><a href={"/api/assets/"+a.id}>Download audio {a.id.slice(0,8)}</a></article>)}</div></>}
