@@ -1,9 +1,10 @@
 "use client"
+import Wan from "./Wan"
 import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useId,useState,FormEvent} from "react"
 
-type User = {ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
+type User = {kie_enabled?:boolean,ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
 type Item = {id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
   amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
@@ -324,6 +325,7 @@ export default function Home(){
               {rows("projects").length>0&&<div className="project-count"><span className="mini-status-dot"/>{rows("projects").length} saved project{rows("projects").length===1?"":"s"} in your studio</div>}
             </section>
 
+            {user.role==="admin"&&user.kie_enabled&&<Wan projects={rows("projects")} images={images} jobs={rows("jobs")} available={available} send={async payload=>{if(busy)return false;setBusy(true);try{await api("admin/wan",payload);setNote("Wan generation queued. Track it in History.");await refresh();return true}catch(e){setNote(String(e));return false}finally{setBusy(false)}}}/>}
             <section className="content-card storyboard-card">
               <div className="section-heading">
                 <span className="step-number">02</span>

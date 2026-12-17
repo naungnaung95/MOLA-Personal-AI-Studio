@@ -1,5 +1,6 @@
 import storage
 import retention
+from kie import WanRequest
 from fastapi import UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from uuid import UUID
@@ -225,7 +226,7 @@ def ai_enabled(user):
 
 @app.get("/api/me")
 def me(user=USER,db=DB):
-    return {**user,"ai_video":ai_enabled(user),**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
+    return {**user,"ai_video":ai_enabled(user),"kie_enabled":user["role"]=="admin" and os.getenv("KIE_ENABLED")=="1" and bool(storage.remote()),**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
 
 
 def owned(db, table, key, owner):
@@ -521,4 +522,45 @@ def queue(data: Story,user=USER,db=DB):
     if data.ai_consent:
         audit(db,user,"fal image-to-video consent",key)
     event(db,key,"queued")
+    return {"id":key}
+
+
+
+def enqueue_wan(db, user, key, encoded, data):
+    prompt=uid()
+    db.run("INSERT INTO prompts VALUES(:i,:o,:p,NULL,:b,:n)",
+           i=prompt,o=user["id"],p=str(data.project),b=data.prompt,n=now())
+    db.run("""INSERT INTO jobs(id,owner,prompt,key_id,payload,status,created)
+              VALUES(:i,:o,:p,:k,:v,'kie_queued',:n)""",
+           i=key,o=user["id"],p=prompt,k=str(data.key),v=encoded,n=now())
+    event(db,key,"kie_queued")
+
+@app.post("/api/admin/wan")
+def generate_wan(data: WanRequest, user=ADMIN, db=DB):
+    require(os.getenv("KIE_ENABLED") == "1" and storage.remote(), 503)
+    owner=user["id"]
+    if not data.image and not data.audio:
+        raise HTTPException(422, "Text-to-video requires audio")
+    payload=data.model_dump(mode="json")
+    payload["images"]=[payload["image"]] if data.image else []
+    provider,mola=data.cost()
+    payload["credits"]=mola
+    encoded=json.dumps(payload,sort_keys=True)
+    previous=db.one("SELECT id,payload FROM jobs WHERE owner=:o AND key_id=:k",o=owner,k=str(data.key))
+    if previous:
+        require(previous["payload"]==encoded)
+        return {"id":previous["id"]}
+    owned(db,"projects",data.project,owner)
+    if data.image:
+        image=owned(db,"assets",data.image,owner)
+        require(image["kind"]=="image" and 0<image["size"]<=10_000_000,422)
+        require(not db.one("SELECT id FROM payments WHERE proof=:i",i=str(data.image)),403)
+    key=uid()
+    credit(db,owner,"reserve:"+key,0,mola)
+    prompt=uid()
+    db.run("INSERT INTO prompts VALUES(:i,:o,:p,NULL,:b,:n)",i=prompt,o=owner,p=str(data.project),b=data.prompt,n=now())
+    db.run("""INSERT INTO jobs(id,owner,prompt,key_id,payload,status,created)
+              VALUES(:i,:o,:p,:k,:v,'kie_queued',:n)""",i=key,o=owner,p=prompt,k=str(data.key),v=encoded,n=now())
+    event(db,key,"kie_queued")
+    audit(db,user,"Wan generation requested",key)
     return {"id":key}
