@@ -109,3 +109,7 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 
 ## Preview private images in Library and Storyboard
 The previous native select exposed only shortened asset IDs, so customers could not identify a still before choosing it. Use a responsive thumbnail gallery for Library and scene selection, with previews on selected storyboard rows and character portraits. Serve previews through a dedicated authenticated endpoint that retains the existing owner and expiry checks. Local responses use inline JPEG content; remote object redirects override content disposition and MIME type only for the inline preview. Keep the original download route as an attachment. Browser smoke tests upload a disposable image and verify its natural dimensions in Library and Storyboard. No public bucket or unauthenticated media URL is introduced.
+
+
+## Play private MP4 exports directly in Library
+Completed renders are stored as video assets alongside images and audio. A download-only link forces users to save each MP4 before they can identify it. Render the Library video card with a native controls-enabled player and keep a separate download link. Extend the existing authenticated preview route to allow only image/jpeg and video/mp4, preserving ownership and retention checks. Set inline Content-Disposition and the exact media type for both local files and short-lived R2 redirects. The browser can request byte ranges from the file/object response to support seeking. Audio remains download-only. No public media access or upload-policy change.
