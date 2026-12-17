@@ -42,6 +42,13 @@ def put(key,data):
         path(key).write_bytes(data)
 
 
+def delete(key):
+    if remote():
+        client().delete_object(Bucket=remote(),Key=key)
+    else:
+        path(key).unlink(missing_ok=True)
+
+
 def read(key):
     if remote():
         return client().get_object(Bucket=remote(),Key=key)["Body"].read()
