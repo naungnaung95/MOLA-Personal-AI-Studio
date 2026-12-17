@@ -4,7 +4,7 @@ import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useId,useState,FormEvent} from "react"
 
-type User = {kie_enabled?:boolean,ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
+type User = {admin_free?:boolean,kie_enabled?:boolean,ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
 type Item = {id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
   amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
@@ -203,8 +203,8 @@ export default function Home(){
           return
         }
         if(!confirm(ai
-          ? "Send this photo and prompt to fal for a 5-second video? This reserves 1 MOLA credit and may cost the operator about US$0.50, even if the export fails. Confirm you have permission to share the photo."
-          : "Reserve 1 demo credit for this export?"))return
+          ? "Send this photo and prompt to fal for a 5-second video? This "+(user?.admin_free?"uses 0 MOLA credits":"reserves 1 MOLA credit")+" and may cost the operator about US$0.50, even if the export fails. Confirm you have permission to share the photo."
+          : user?.admin_free ? "Export for 0 MOLA credits as admin?" : "Reserve 1 demo credit for this export?"))return
         if(ai)return void act(path,{...data,key,ai_consent:true,seconds:5,images:[scenes[0].id],captions},form)
         return void act(path,{...data,prompt:data.prompt||"Storyboard",key,seconds:4,durations:scenes.map(s=>s.seconds),images:scenes.map(s=>s.id),captions},form)
       }
@@ -294,7 +294,7 @@ export default function Home(){
         </div>
         <div className="topbar-tools">
           <div className="credit-pill"><span className="credit-icon"><Glyph name="spark"/></span>
-            <span><b>{available}</b><small>credits available</small></span>
+            <span><b>{user.admin_free?"Admin":available}</b><small>{user.admin_free?"0 MOLA per video":"credits available"}</small></span>
           </div>
           <button className="mobile-signout" aria-label="Sign out" onClick={()=>act("logout")}><Glyph name="logout"/></button>
         </div>
@@ -325,7 +325,7 @@ export default function Home(){
               {rows("projects").length>0&&<div className="project-count"><span className="mini-status-dot"/>{rows("projects").length} saved project{rows("projects").length===1?"":"s"} in your studio</div>}
             </section>
 
-            {user.role==="admin"&&user.kie_enabled&&<Wan projects={rows("projects")} images={images} jobs={rows("jobs")} available={available} send={async payload=>{if(busy)return false;setBusy(true);try{await api("admin/wan",payload);setNote("Wan generation queued. Track it in History.");await refresh();return true}catch(e){setNote(String(e));return false}finally{setBusy(false)}}}/>}
+            {user.role==="admin"&&user.kie_enabled&&<Wan projects={rows("projects")} images={images} jobs={rows("jobs")} available={available} free={!!user.admin_free} send={async payload=>{if(busy)return false;setBusy(true);try{await api("admin/wan",payload);setNote("Wan generation queued. Track it in History.");await refresh();return true}catch(e){setNote(String(e));return false}finally{setBusy(false)}}}/>}
             <section className="content-card storyboard-card">
               <div className="section-heading">
                 <span className="step-number">02</span>
@@ -406,7 +406,7 @@ export default function Home(){
 
                 <div className="export-footer">
                   <div className="export-summary"><span className="export-summary-icon"><Glyph name="film"/></span><span><b>Ready to export?</b><small>{scenes.length?(ai?"AI motion":scenes.length+" scenes")+" · "+totalSeconds+" seconds · 720p MP4":"Add at least one image to continue"}</small></span></div>
-                  <button className="primary-button export-button" disabled={busy||!scenes.length||!rows("projects").length||user.balance<=user.reserved}><Glyph name="spark"/> {ai?"Generate AI video":"Export video"} <span className="button-cost">1 credit</span></button>
+                  <button className="primary-button export-button" disabled={busy||!scenes.length||!rows("projects").length||(!user.admin_free && available<=0)}><Glyph name="spark"/> {ai?"Generate AI video":"Export video"} <span className="button-cost">{user.admin_free?"0 MOLA credits":"1 credit"}</span></button>
                 </div>
                 <div className="export-progress">
                   <div role="status"><span>{exportLabel}</span><strong>{percent}%</strong></div>
@@ -484,12 +484,12 @@ export default function Home(){
               <div><span className="eyebrow light-eyebrow">YOUR MOLA BALANCE</span><h2>{available} <small>credits</small></h2><p>{user.reserved} credits currently held for exports.</p></div>
               <span className="wallet-art"><Glyph name="wallet"/></span>
             </section>
-            <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>Contact the MOLA team for pricing and manual credit support.</p></div></div>
+            {user.admin_free ? <section className="content-card"><h2>Admin Free Generation Mode</h2><p>Video generation and exports use 0 MOLA credits. KIE and fal still charge the connected provider accounts.</p></section> : <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>Contact the MOLA team for pricing and manual credit support.</p></div></div>
               <p className="wallet-warning">MOLA is currently in its pilot stage. Do not send real money.</p>
               <p>Your MOLA ID · <code>{user.id}</code></p>
               <a className="telegram" aria-label="Contact @MOLA_Suppor_t on Telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact MOLA Support on Telegram <Glyph name="arrow"/></a>
               <p className="fine-print">Share your MOLA ID in the chat. Never share your password or recovery code. No receipt upload is required.</p>
-            </section>
+            </section>}
             {rows("manual").length>0&&<section className="content-card"><h2>Manual transactions</h2>{rows("manual").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.reference} · {a.amount_mmk} MMK · {a.delta} credits</article>)}</section>}
             {rows("payments").length>0&&<section className="content-card"><h2>Payments</h2>{rows("payments").map(a=><article key={a.id}>{a.reference} · {a.status}</article>)}</section>}
             {rows("wallet_transactions").length>0&&<section className="content-card"><h2>Credit activity</h2>{rows("wallet_transactions").map(a=><article key={a.id}>{a.event.split(":")[0]} · change {a.delta} · held change {a.held}</article>)}</section>}
@@ -521,7 +521,7 @@ export default function Home(){
             </section>
             <section className="content-card"><h2>Recent transactions</h2>{rows("manualLog").map(r=><article key={r.id}>{new Date(r.created*1000).toLocaleString()} · {r.email} · {r.reference} · {r.amount_mmk} MMK · {r.delta} credits</article>)}</section>
             <section className="content-card"><h2>Accounts</h2>{rows("users").map(u=><article key={u.id}>{u.email} · {u.role}{u.role==="customer"&&<button onClick={()=>{if(confirm((u.suspended?"Restore ":"Suspend ")+u.email+"?"))void act("admin/suspend/"+u.id+"?block="+!u.suspended)}}>{u.suspended?"Restore":"Suspend"}</button>}</article>)}</section>
-            <section className="content-card"><h2>Provider budget · adapter offline</h2>{!rows("budgets").length&&<p>No recorded requests.</p>}{rows("budgets").map(b=><article key={b.month}>{b.month} · spent ${(b.spent/100).toFixed(2)} · held ${(b.reserved/100).toFixed(2)} · {b.spent+b.reserved>=2000?"Blocked":b.spent+b.reserved>=1800?"Hold":b.spent+b.reserved>=1500?"Warning":b.spent+b.reserved>=1000?"Review":"Within budget"}</article>)}</section>
+            <section className="content-card"><h2>Provider budget</h2>{!rows("budgets").length&&<p>No recorded requests.</p>}{rows("budgets").map(b=><article key={b.month}>{b.month} · spent ${(b.spent/100).toFixed(2)} · held ${(b.reserved/100).toFixed(2)} · {b.spent+b.reserved>=2000?"Blocked":b.spent+b.reserved>=1800?"Hold":b.spent+b.reserved>=1500?"Warning":b.spent+b.reserved>=1000?"Review":"Within budget"}</article>)}</section>
             <section className="content-card"><h2>Invoice review</h2>{!rows("unsettled").length&&<p>No outstanding reservations.</p>}{rows("unsettled").map(r=><form key={r.id} onSubmit={e=>{e.preventDefault();const cents=Number(new FormData(e.currentTarget).get("cents"));if(confirm("Verified the final invoice for "+r.id+" at "+cents+" cents? This permanently closes the hold."))void act("admin/reconcile/"+r.id,{cents,confirmed:true})}}><p>{r.month} · {r.status} · {r.estimate} cents held</p><p>Request {r.id} · Provider ID {r.external_id||"unknown"}</p><label>Confirmed cost in US cents<input name="cents" type="number" min={0} max={1000000} step={1} required/></label><button className="primary-button">Record final amount</button></form>)}</section>
             <section className="content-card"><h2>Recent jobs</h2>{!rows("queue").length&&<p>No jobs.</p>}{rows("queue").map(j=><article key={j.id}>{j.id.slice(0,8)} · {j.status}</article>)}</section>
             <section className="content-card"><h2>Audit trail</h2>{!rows("audit").length&&<p>No events.</p>}{rows("audit").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.action} · {a.actor.slice(0,8)} → {a.target.slice(0,8)}</article>)}</section>
