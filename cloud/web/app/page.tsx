@@ -3,7 +3,7 @@ import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useId,useState,FormEvent} from "react"
 
-type User = {id:string,email:string,role:string,balance:number,reserved:number}
+type User = {ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
 type Item = {id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
   amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
@@ -91,7 +91,10 @@ export default function Home(){
   const [recovery,setRecovery]=useState("")
   const [note,setNote]=useState("")
   const [busy,setBusy]=useState(false)
+  const [useAI,setUseAI]=useState(false)
+  const ai=useAI && !!user?.ai_video
   const [scenes,setScenes]=useState<{id:string,seconds:number,caption:string}[]>([])
+  const totalSeconds=ai?5*scenes.length:scenes.reduce((sum,s)=>sum+s.seconds,0)
   const [portrait,setPortrait]=useState("")
   const [key,setKey]=useState("")
   const [ready,setReady]=useState(false)
@@ -103,7 +106,7 @@ export default function Home(){
     ? tracked : activeExport || (scenes.length ? undefined : tracked)
   const exporting=!!activeExport
   const percent=currentExport?.status==="complete"?100:currentExport?.progress??0
-  const exportLabel=currentExport?.status==="failed"?"Export failed. Please try again.":
+  const exportLabel=currentExport?.status==="failed"?(user?.role==="admin"?"Export failed. For AI jobs, check Invoice review before retrying.":"Export failed. Please try again."):
     currentExport?.status==="complete"?"Export complete":
     currentExport?.status==="queued"?"Waiting to export":
     currentExport?.status==="running"?(percent>=90?"Finishing video…":"Exporting video…"):
@@ -161,7 +164,7 @@ export default function Home(){
         return
       }
       if(path==="logout"){location.reload();return}
-      if(path==="jobs"){setExportId(result.id);setKey(crypto.randomUUID());setScenes([])}
+      if(path==="jobs"){setExportId(result.id);setKey(crypto.randomUUID());setScenes([]);setUseAI(false)}
       form?.reset()
       if(path==="characters")setPortrait("")
       await refresh()
@@ -194,8 +197,15 @@ export default function Home(){
         let captions:string[]
         try {captions=sceneCaptions(scenes.map(s=>s.caption).join("\n"),scenes.length)}
         catch(error){setNote(String(error));return}
-        if(!confirm("Reserve 1 demo credit for this export?"))return
-        return void act(path,{...data,key,seconds:4,durations:scenes.map(s=>s.seconds),images:scenes.map(s=>s.id),captions},form)
+        if(ai && (scenes.length!==1 || !String(data.prompt||"").trim())){
+          setNote("Choose one photo and describe the motion.")
+          return
+        }
+        if(!confirm(ai
+          ? "Send this photo and prompt to fal for a 5-second video? This reserves 1 MOLA credit and may cost the operator about US$0.50, even if the export fails. Confirm you have permission to share the photo."
+          : "Reserve 1 demo credit for this export?"))return
+        if(ai)return void act(path,{...data,key,ai_consent:true,seconds:5,images:[scenes[0].id],captions},form)
+        return void act(path,{...data,prompt:data.prompt||"Storyboard",key,seconds:4,durations:scenes.map(s=>s.seconds),images:scenes.map(s=>s.id),captions},form)
       }
       void act(path,path==="assets"?fd:data,form)
     }
@@ -207,7 +217,7 @@ export default function Home(){
     <article><code>{recovery}</code></article>
     <button onClick={()=>setRecovery("")}>{user?"Saved · Return to settings":"Saved · Sign in"}</button></main>
   if(!user)return <main className="welcome login-screen"><strong className="login-brand">◒ MOLA / 02</strong>
-    <h1>Turn stills into<br/>a short film.</h1><p>Storyboard preview · 720p MP4 · No paid AI calls</p>
+    <h1>Turn stills into<br/>a short film.</h1><p>Storyboard preview · 720p MP4 · Local by default</p>
     <form key={reset?"reset":register?"register":"login"} onSubmit={submit(reset?"reset":register?"register":"login")}>
       <h2>{reset?"Reset password":register?"Create your account":"Welcome back"}</h2>
       <label>Email<input type="email" name="email" autoComplete="username" required/></label>
@@ -327,9 +337,16 @@ export default function Home(){
                   <label>Character (optional)<select name="character"><option value="">No character</option>{rows("characters").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
                 </div>
 
+                {user.ai_video&&<label>Video mode
+                  <select value={ai?"ai":"local"} onChange={e=>setUseAI(e.target.value==="ai")}>
+                    <option value="local">Storyboard · Local zoom and fade</option>
+                    <option value="ai" disabled={scenes.length>1}>AI motion · One photo · 5 seconds · Paid</option>
+                  </select>
+                  <small>{ai?"Only your photo and motion prompt go to fal. Captions and sound are added in MOLA.":scenes.length>1?"Keep one scene to enable AI motion.":""}</small>
+                </label>}
                 <div className="scene-picker-heading">
                   <div><h3>Choose your images</h3><p>Select images from your Library to create scenes.</p></div>
-                  <span className="count-pill">{scenes.length} / 18 scenes</span>
+                  <span className="count-pill">{scenes.length} / {ai?1:18} scenes</span>
                 </div>
                 <div className="image-picker" role="group" aria-label="Choose scene images from Library">
                   {!images.length&&<div className="empty-state compact-empty"><span className="empty-icon"><Glyph name="image"/></span><b>Your Library is empty</b><p>Upload a few images to get started.</p><button type="button" className="text-action" onClick={()=>setPage("Library")}>Go to Library <Glyph name="arrow"/></button></div>}
@@ -337,7 +354,7 @@ export default function Home(){
                     const added=scenes.filter(s=>s.id===a.id).length
                     return <button type="button" key={a.id}
                       className={"image-choice"+(added?" is-selected":"")}
-                      aria-pressed={added>0} disabled={scenes.length>=18}
+                      aria-pressed={added>0} disabled={scenes.length>=(ai?1:18)}
                       onClick={()=>setScenes([...scenes,{id:a.id,seconds:4,caption:""}])}>
                       <span className="image-choice-preview"><img src={"/api/assets/"+a.id+"/preview"} alt={"Preview of image "+a.id.slice(0,8)} loading="lazy"/></span>
                       <span className="image-choice-meta"><b>Image {a.id.slice(0,8)}</b><small>{added?("Added "+added+" time"+(added===1?"":"s")):"Add to storyboard"}</small></span>
@@ -347,13 +364,13 @@ export default function Home(){
                 </div>
 
                 {scenes.length>0&&<div className="scene-list">
-                  <div className="scene-picker-heading"><div><h3>Your scenes</h3><p>Drag is not required—use the arrows to change the order.</p></div><span className="count-pill">{scenes.reduce((sum,s)=>sum+s.seconds,0)} sec total</span></div>
+                  <div className="scene-picker-heading"><div><h3>Your scenes</h3><p>Drag is not required—use the arrows to change the order.</p></div><span className="count-pill">{totalSeconds} sec total</span></div>
                   {scenes.map(({id,seconds,caption},i)=><div key={i} className="scene-row">
                     <div className="scene-thumb-wrap"><img src={"/api/assets/"+id+"/preview"} alt={"Scene "+(i+1)+" preview"} loading="lazy"/><span className="scene-index">{String(i+1).padStart(2,"0")}</span></div>
                     <div className="scene-fields">
                       <div className="scene-title-row"><b>Scene {i+1}</b><span>Image {id.slice(0,8)}</span></div>
                       <div className="scene-controls">
-                        <label>Duration<select value={seconds} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,seconds:Number(e.target.value)}:s))}>
+                        <label>Duration<select disabled={ai} value={ai?5:seconds} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,seconds:Number(e.target.value)}:s))}>
                           {Array.from({length:10},(_,n)=><option key={n} value={n+1}>{n+1} sec</option>)}
                         </select></label>
                         <label className="caption-field">Caption (optional)<input value={caption} maxLength={80} placeholder="Add a short caption…" onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,caption:e.target.value}:s))}/></label>
@@ -377,7 +394,7 @@ export default function Home(){
                       <option value="16:9">16:9 · Landscape (YouTube)</option>
                       <option value="9:16">9:16 · Portrait (TikTok / Reels)</option>
                     </select></label>
-                    <label>Scene notes (optional)<textarea name="prompt" placeholder="Describe the mood, style or visual direction…"/></label>
+                    <label>{ai?"Motion prompt":"Scene notes (optional)"}<textarea name="prompt" required={ai} maxLength={ai?1500:3000} placeholder="Describe the mood, style or visual direction…"/></label>
                   </div>
                   <div className="audio-grid">
                     <label>Voice-over<select name="voice"><option value="">No voice-over</option>{tracks}</select></label>
@@ -386,14 +403,14 @@ export default function Home(){
                 </div>
 
                 <div className="export-footer">
-                  <div className="export-summary"><span className="export-summary-icon"><Glyph name="film"/></span><span><b>Ready to export?</b><small>{scenes.length?scenes.length+" scenes · "+scenes.reduce((sum,s)=>sum+s.seconds,0)+" seconds · 720p MP4":"Add at least one image to continue"}</small></span></div>
-                  <button className="primary-button export-button" disabled={!scenes.length||!rows("projects").length||user.balance<=user.reserved}><Glyph name="spark"/> Export video <span className="button-cost">1 credit</span></button>
+                  <div className="export-summary"><span className="export-summary-icon"><Glyph name="film"/></span><span><b>Ready to export?</b><small>{scenes.length?(ai?"AI motion":scenes.length+" scenes")+" · "+totalSeconds+" seconds · 720p MP4":"Add at least one image to continue"}</small></span></div>
+                  <button className="primary-button export-button" disabled={busy||!scenes.length||!rows("projects").length||user.balance<=user.reserved}><Glyph name="spark"/> {ai?"Generate AI video":"Export video"} <span className="button-cost">1 credit</span></button>
                 </div>
                 <div className="export-progress">
                   <div role="status"><span>{exportLabel}</span><strong>{percent}%</strong></div>
                   <progress aria-label="Video export progress" max={100} value={percent}/>
                 </div>
-                <p className="fine-print export-notice">Your video uses gentle zoom and fade motion. You can preview and download completed exports in your Library. Photos and videos are automatically removed after 30 days.</p>
+                <p className="fine-print export-notice">{ai?"AI generation uses fal. Check Invoice review before repeating a failed job.":"Your video uses gentle zoom and fade motion."} You can preview and download completed exports in your Library. Photos and videos are automatically removed after 30 days.</p>
               </form>
             </section>
           </div>}

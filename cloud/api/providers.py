@@ -1,4 +1,4 @@
-"""Offline integration boundary. No live transport is configured."""
+"""Provider billing holds and offline adapter examples. Live pilot in ai_video."""
 from datetime import datetime, timezone
 from db import now, uid, transaction
 
