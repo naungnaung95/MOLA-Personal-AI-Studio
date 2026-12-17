@@ -4,7 +4,7 @@ import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useId,useState,FormEvent} from "react"
 
 type User = {id:string,email:string,role:string,balance:number,reserved:number}
-type Item = {id:string,name:string,kind:string,status:string,created:number,
+type Item = {id:string,name:string,kind:string,status:string,created:number,portrait?:string,
   amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
@@ -54,6 +54,31 @@ function PasswordField({label,creating=false,busy}:{
       </button>
     </div>
   </div>
+}
+
+function Glyph({name}:{name:string}){
+  const paths:Record<string,string>={
+    studio:"M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
+    characters:"M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M20 8v6 M23 11h-6",
+    library:"M3 5h18v14H3z M7 15l3-3 3 3 2-2 3 3 M8 9h.01",
+    wallet:"M3 6h18v14H3z M3 8V5a2 2 0 0 1 2-2h14 M16 13h5 M17 13h.01",
+    history:"M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l3 2",
+    settings:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.2h-2.6v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1A1.7 1.7 0 0 0 8 15a1.7 1.7 0 0 0-1.5-1H6.3v-2.6h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.8-1.8.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5v-.2H15v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.2v2.6h-.2a1.7 1.7 0 0 0-1.5 1z",
+    review:"M8 4h8 M8 8h8 M8 12h5 M5 3h14v18H5z",
+    admin:"M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z M9 12l2 2 4-4",
+    logout:"M10 17l5-5-5-5 M15 12H3 M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7",
+    upload:"M12 16V4 M7 9l5-5 5 5 M4 16v4h16v-4",
+    plus:"M12 5v14 M5 12h14",
+    film:"M4 4h16v16H4z M4 9h16 M9 4v5 M15 4v5 M9 9v11 M15 9v11",
+    image:"M4 4h16v16H4z M8 14l3-3 5 5 2-2 2 2 M9 8h.01",
+    download:"M12 3v12 M7 10l5 5 5-5 M4 19v2h16v-2",
+    trash:"M4 7h16 M10 11v6 M14 11v6 M5 7l1 14h12l1-14 M9 7V4h6v3",
+    clock:"M12 8v4l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+    spark:"M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z",
+    arrow:"M5 12h14 M13 6l6 6-6 6",
+    chevron:"M6 9l6 6 6-6"
+  }
+  return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]||paths.spark}/></svg>
 }
 
 export default function Home(){
@@ -156,13 +181,13 @@ export default function Home(){
       void act(path,path==="assets"?fd:data,form)
     }
   }
-  const status=<p role="status">{note}</p>
-  if(!ready)return <main>Opening MOLA…</main>
-  if(recovery)return <main className="welcome"><h2>Save your new recovery code</h2>
+  const status=<p className="status-message" role="status">{note}</p>
+  if(!ready)return <main className="loading-screen"><div className="loading-mark">◒</div><p>Opening MOLA…</p></main>
+  if(recovery)return <main className="welcome recovery-screen"><strong className="login-brand">◒ MOLA / 02</strong><h2>Save your new recovery code</h2>
     <p>Store this code privately in your password manager. It works once and replaces any earlier code. You cannot view it again.</p>
     <article><code>{recovery}</code></article>
     <button onClick={()=>setRecovery("")}>{user?"Saved · Return to settings":"Saved · Sign in"}</button></main>
-  if(!user)return <main className="welcome"><strong>◒ MOLA / 02</strong>
+  if(!user)return <main className="welcome login-screen"><strong className="login-brand">◒ MOLA / 02</strong>
     <h1>Turn stills into<br/>a short film.</h1><p>Storyboard preview · 720p MP4 · No paid AI calls</p>
     <form key={reset?"reset":register?"register":"login"} onSubmit={submit(reset?"reset":register?"register":"login")}>
       <h2>{reset?"Reset password":register?"Create your account":"Welcome back"}</h2>
@@ -175,169 +200,286 @@ export default function Home(){
       {!register&&<button type="button" className="light" onClick={()=>setReset(!reset)}>{reset?"Back to login":"Forgot password?"}</button>}
     </form>{status}</main>
   const pages=["Studio","Characters","Library","Wallet","History","Settings",...(user.role==="admin"?["Review","Admin"]:[])]
-  return <div className="md:flex min-h-screen"><aside><strong>◒ MOLA / 02</strong>
-    <nav>{pages.map(p=><button key={p} aria-current={page===p} onClick={()=>{setPage(p);setNote("");if(p==="Admin"||p==="Review")void refresh().catch(e=>setNote(String(e)))}}>{p}</button>)}</nav>
-    <button className="light" onClick={()=>act("logout")}>Sign out</button></aside>
-    <main><header>{user.email} · {user.balance-user.reserved} available · {user.reserved} held</header>
-    <h1>{page}</h1>{status}
-    <p>Photos and videos expire 30 days after upload or export, including portraits and proof images. Download a copy before expiry. Audio is kept.</p>
-    <fieldset disabled={busy}>
-    {page==="Studio"&&<>
-      <p>1. Create a project. 2. Upload stills in Library. 3. Add and arrange your scenes.</p>
-      <form onSubmit={submit("projects")}><label>Project name<input name="name" required/></label><button>Create project</button></form>
-      <form onSubmit={submit("jobs")}><h2>Storyboard export</h2>
-        <label>Project<select aria-label="Project" name="project" required>{rows("projects").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label>Character notes<select name="character"><option value="">None</option>{rows("characters").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label>Frame ratio<select name="frame_ratio" defaultValue="16:9">
-          <option value="16:9">16:9 · Landscape (1280 × 720)</option>
-          <option value="9:16">9:16 · Portrait (720 × 1280)</option>
-        </select></label>
-        <label>Scene notes<textarea name="prompt" required/></label>
-        <label>Add image · {scenes.length}/18</label>
-        <div className="image-picker" role="group" aria-label="Choose scene images from Library">
-          {!images.length&&<p>Upload an image in Library first.</p>}
-          {images.map(a=>{
-            const added=scenes.filter(s=>s.id===a.id).length
-            return <button type="button" key={a.id}
-              className={"image-choice"+(added?" is-selected":"")}
-              aria-pressed={added>0} disabled={scenes.length>=18}
-              onClick={()=>setScenes([...scenes,{id:a.id,seconds:4,caption:""}])}>
-              <img src={"/api/assets/"+a.id+"/preview"} alt={"Preview of image "+a.id.slice(0,8)} loading="lazy"/>
-              <span>Image {a.id.slice(0,8)}</span>
-              <small>{added?("Added "+added+" time"+(added===1?"":"s")):"Click to add scene"}</small>
-            </button>
-          })}
+  const navIcon:Record<string,string>={Studio:"studio",Characters:"characters",Library:"library",Wallet:"wallet",History:"history",Settings:"settings",Review:"review",Admin:"admin"}
+  const subtitles:Record<string,string>={
+    Studio:"Create a short film from your images.",
+    Characters:"Keep your recurring characters and visual notes in one place.",
+    Library:"Your uploaded images, exported videos and audio.",
+    Wallet:"Your credits and account transactions.",
+    History:"Your previous video exports.",
+    Settings:"Manage your account security.",
+    Review:"Review submitted payment requests.",
+    Admin:"Manage customer accounts and studio operations."
+  }
+  const available=user.balance-user.reserved
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <a className="brand" href="#" onClick={e=>{e.preventDefault();setPage("Studio")}}>
+        <span className="brand-mark">◒</span>
+        <span className="brand-copy"><b>MOLA</b><small>CREATIVE STUDIO</small></span>
+        <span className="brand-version">02</span>
+      </a>
+      <div className="workspace-label">WORKSPACE</div>
+      <nav className="nav-group" aria-label="Workspace">
+        {pages.filter(p=>["Studio","Characters","Library"].includes(p)).map(p=>
+          <button key={p} className="nav-link" aria-current={page===p?"page":undefined}
+            onClick={()=>{setPage(p);setNote("")}}>
+            <Glyph name={navIcon[p]}/><span>{p}</span>
+            {p==="Studio"&&<span className="nav-dot"/>}
+          </button>)}
+      </nav>
+      <div className="workspace-label secondary-label">YOUR ACCOUNT</div>
+      <nav className="nav-group" aria-label="Account">
+        {pages.filter(p=>["Wallet","History","Settings"].includes(p)).map(p=>
+          <button key={p} className="nav-link" aria-current={page===p?"page":undefined}
+            onClick={()=>{setPage(p);setNote("")}}>
+            <Glyph name={navIcon[p]}/><span>{p}</span>
+          </button>)}
+      </nav>
+      {user.role==="admin"&&<>
+        <div className="workspace-label secondary-label">MANAGEMENT</div>
+        <nav className="nav-group" aria-label="Management">
+          {pages.filter(p=>["Review","Admin"].includes(p)).map(p=>
+            <button key={p} className="nav-link" aria-current={page===p?"page":undefined}
+              onClick={()=>{setPage(p);setNote("");void refresh().catch(e=>setNote(String(e)))}}>
+              <Glyph name={navIcon[p]}/><span>{p}</span>
+            </button>)}
+        </nav>
+      </>}
+      <div className="sidebar-bottom">
+        <div className="sidebar-profile">
+          <span className="profile-avatar">{user.email.slice(0,1).toUpperCase()}</span>
+          <span className="profile-copy"><b>{user.email}</b><small>{user.role==="admin"?"Administrator":"MOLA member"}</small></span>
         </div>
-        {scenes.map(({id,seconds,caption},i)=><div key={i} className="scene-row">
-          <img src={"/api/assets/"+id+"/preview"} alt={"Scene "+(i+1)+" image preview"} loading="lazy"/>
-          <div className="scene-fields">
-            <b>Scene {i+1} · Image {id.slice(0,8)}</b>
-            <label>Seconds<select value={seconds} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,seconds:Number(e.target.value)}:s))}>
-              {Array.from({length:10},(_,n)=><option key={n}>{n+1}</option>)}
-            </select></label>
-            <label>Caption<input value={caption} maxLength={80} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,caption:e.target.value}:s))}/></label>
-            <button type="button" disabled={!i} onClick={()=>setScenes(moveScene(scenes,i,-1))}>Earlier</button>
-            <button type="button" disabled={i===scenes.length-1} onClick={()=>setScenes(moveScene(scenes,i,1))}>Later</button>
-            <button type="button" className="light" onClick={()=>setScenes(scenes.filter((_,j)=>i!==j))}>Remove</button>
+        <button className="signout-button" onClick={()=>act("logout")}><Glyph name="logout"/><span>Sign out</span></button>
+      </div>
+    </aside>
+
+    <main className="app-main">
+      <header className="topbar">
+        <div className="topbar-heading">
+          <span className="eyebrow">MOLA STUDIO <span>/</span> {page.toUpperCase()}</span>
+          <h1>{page}</h1>
+          <p>{subtitles[page]}</p>
+        </div>
+        <div className="topbar-tools">
+          <div className="credit-pill"><span className="credit-icon"><Glyph name="spark"/></span>
+            <span><b>{available}</b><small>credits available</small></span>
           </div>
-        </div>)}
-        <p>Total duration · {scenes.reduce((sum,s)=>sum+s.seconds,0)} seconds</p>
-        <label>Voice-over<select name="voice"><option value="">None</option>{tracks}</select></label>
-        <label>Music<select name="music"><option value="">None</option>{tracks}</select></label>
-        <p>Notes are saved for reference. Motion uses zoom and fades. Audio starts at zero and ends with the film.</p>
-        <button disabled={!scenes.length||!rows("projects").length||user.balance<=user.reserved}>Export 720p · 1 credit</button>
-      </form></>}
-    {page==="Library"&&<><form onSubmit={submit("assets")}><label>JPEG or PNG up to 5 MB, or 16-bit PCM WAV up to 3 minutes and 36 MB<input type="file" accept="image/jpeg,image/png,audio/wav,.wav" name="file" required/></label><button>Upload</button></form>
-      <p className="library-hint">Images appear as thumbnails. Exported MP4 videos can be played here without downloading.</p>
-      <div className="library-grid">{rows("assets").map(a=>a.kind==="image"?
-        <article key={a.id} className="library-image-card">
-          <a className="library-preview" href={"/api/assets/"+a.id+"/preview"} target="_blank" rel="noopener noreferrer">
-            <img src={"/api/assets/"+a.id+"/preview"} alt={"Uploaded image "+a.id.slice(0,8)} loading="lazy"/>
-          </a>
-          <div><b>Image {a.id.slice(0,8)}</b>
-            <p>Expires {new Date((a.created+2592000)*1000).toLocaleString()}</p>
-            <a href={"/api/assets/"+a.id}>Download image</a>
-            <button type="button" className="delete-asset" disabled={busy}
-              onClick={()=>void removeAsset(a.id,"image")}>Delete photo</button>
-          </div>
-        </article>:a.kind==="video"?
-        <article key={a.id} className="library-video-card">
-          <video controls playsInline preload="metadata"
-            src={"/api/assets/"+a.id+"/preview"}
-            aria-label={"Play video "+a.id.slice(0,8)}>
-            Your browser does not support video playback.
-          </video>
-          <div className="library-video-info"><b>Video {a.id.slice(0,8)}</b>
-            <p>Expires {new Date((a.created+2592000)*1000).toLocaleString()}</p>
-            <a href={"/api/assets/"+a.id}>Download video</a>
-            <button type="button" className="delete-asset" disabled={busy}
-              onClick={()=>void removeAsset(a.id,"video")}>Delete video</button>
-          </div>
-        </article>:
-        <article key={a.id}><a href={"/api/assets/"+a.id}>Download audio {a.id.slice(0,8)}</a></article>)}</div></>}
-    {page==="Characters"&&<><form onSubmit={submit("characters")}><label>Name<input name="name" required/></label>
-      <label>Appearance, clothing, voice and personality<textarea name="bible" required/></label>
-      <label>Portrait<select name="portrait" value={portrait} onChange={e=>setPortrait(e.target.value)}><option value="">No image</option>{options}</select></label>
-      {portrait&&<div className="portrait-preview"><img src={"/api/assets/"+portrait+"/preview"} alt="Selected character portrait" loading="lazy"/><span>Selected portrait</span></div>}
-      <button>Save character</button></form>
-      {rows("characters").map(a=><article key={a.id}><b>{a.name}</b> · {a.bible}</article>)}</>}
-    {page==="Wallet"&&<><article>
-      <h2>Buy credits</h2>
-      <p>Contact the administrator for pricing and manual verification. Pilot only. Do not send real money.</p>
-      <p>Your MOLA ID · <code>{user.id}</code></p>
-      <a className="telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact @MOLA_Suppor_t on Telegram</a>
-      <p>Share your MOLA ID in the chat. Never share a password or recovery code. No receipt upload is required.</p>
-    </article>
-      {rows("manual").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.reference} · {a.amount_mmk} MMK · {a.delta} credits</article>)}
-      {rows("payments").map(a=><article key={a.id}>{a.reference} · {a.status}</article>)}
-      {rows("wallet_transactions").map(a=><article key={a.id}>{a.event.split(":")[0]} · change {a.delta} · held change {a.held}</article>)}</>}
-    {page==="Review"&&<>{!rows("admin").length&&"No pending reviews."}{rows("admin").map(a=><article key={a.id}>
-      {Date.now()>=(a.proof_created+2592000)*1000 ? <span>{a.reference} · Proof expired</span> :
-        <a href={"/api/admin/proof/"+a.id}>{a.reference} · Download proof</a>}
-      {[true,false].map(ok=><button key={String(ok)} onClick={()=>confirm("Confirm decision?")&&act("admin/payment/"+a.id+"?approve="+ok)}>{ok?"Approve":"Reject"}</button>)}</article>)}
-      <button onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh</button></>}
-    {page==="Settings"&&<form onSubmit={submit("recovery")}>
-      <h2>Replace recovery code</h2><p>Creating a new code invalidates the old one immediately.</p>
-      <PasswordField label="Current password" busy={busy}/>
-      <button>Generate new code</button>
-    </form>}
-    {page==="Admin"&&user.role==="admin"&&<>
-      <button onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh dashboard</button>
-      <h2>Manual transactions</h2>
-      <p>Verify the transaction yourself. Use fictional payments during testing.</p>
-      <label>Find a customer by email or MOLA ID<input value={search} onChange={e=>setSearch(e.target.value)}/></label>
-      {search.trim()&&rows("users").filter(u=>u.role==="customer"&&!u.suspended&&
-        [u.email,u.id].some(v=>v.toLowerCase().includes(search.trim().toLowerCase()))).map(u=>
-        <form key={u.id} onSubmit={e=>{
-          e.preventDefault()
-          const form=e.currentTarget, fields=new FormData(form)
-          const delta=Number(fields.get("delta")), amount_mmk=Number(fields.get("amount_mmk"))
-          const reference=String(fields.get("reference")).trim()
-          if(!delta){setNote("Enter a nonzero credit change.");return}
-          if(confirm("Record "+reference+" for "+u.email+" · "+amount_mmk+" MMK · "+delta+" credits?"))
-            void act("admin/manual/"+u.id,{delta,amount_mmk,reference,confirmed:true},form)
-        }}>
-          <b>{u.email}</b><p>{u.id}</p>
-          <label>Unique transaction reference<input name="reference" minLength={4} maxLength={64} required/></label>
-          <label>Amount in MMK (0 for a correction)<input name="amount_mmk" type="number" min={0} max={1000000000000} required/></label>
-          <label>Credits to add or deduct (use minus to deduct)<input name="delta" type="number" min={-100000} max={100000} required/></label>
-          <button>Record verified transaction</button>
-        </form>)}
-      <h2>Recent transactions</h2>
-      {rows("manualLog").map(r=><article key={r.id}>{new Date(r.created*1000).toLocaleString()} · {r.email} · {r.reference} · {r.amount_mmk} MMK · {r.delta} credits</article>)}
-      <h2>Accounts</h2>
-      {rows("users").map(u=><article key={u.id}>{u.email} · {u.role}
-        {u.role==="customer"&&<button onClick={()=>{
-          if(confirm((u.suspended?"Restore ":"Suspend ")+u.email+"?"))
-            void act("admin/suspend/"+u.id+"?block="+!u.suspended)
-        }}>{u.suspended?"Restore":"Suspend"}</button>}
-      </article>)}
-      <h2>fal budget · adapter offline</h2>
-      {!rows("budgets").length&&<p>No recorded requests.</p>}
-      {rows("budgets").map(b=><article key={b.month}>{b.month} · spent ${(b.spent/100).toFixed(2)} · held ${(b.reserved/100).toFixed(2)} · {
-        b.spent+b.reserved>=2000?"Blocked":b.spent+b.reserved>=1800?"Hold":b.spent+b.reserved>=1500?"Warning":b.spent+b.reserved>=1000?"Review":"Within budget"}</article>)}
-      <h2>Invoice review</h2>
-      {!rows("unsettled").length&&<p>No outstanding reservations.</p>}
-      {rows("unsettled").map(r=><form key={r.id} onSubmit={e=>{
-        e.preventDefault()
-        const cents=Number(new FormData(e.currentTarget).get("cents"))
-        if(confirm("Verified the final invoice for "+r.id+" at "+cents+" cents? This permanently closes the hold."))
-          void act("admin/reconcile/"+r.id,{cents,confirmed:true})
-      }}>
-        <p>{r.month} · {r.status} · {r.estimate} cents held</p>
-        <p>Request {r.id} · Provider ID {r.external_id||"unknown"}</p>
-        <label>Confirmed cost in US cents<input name="cents" type="number" min={0} max={1000000} step={1} required/></label>
-        <button>Record final amount</button>
-      </form>)}
-      {rows("usage").map(r=><article key={r.id}>{r.request_id} · {r.cents} cents settled</article>)}
-      <h2>Recent jobs</h2>
-      {!rows("queue").length&&<p>No jobs.</p>}
-      {rows("queue").map(j=><article key={j.id}>{j.id.slice(0,8)} · {j.status}</article>)}
-      <h2>Audit trail</h2>
-      {!rows("audit").length&&<p>No events.</p>}
-      {rows("audit").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.action} · {a.actor.slice(0,8)} → {a.target.slice(0,8)}</article>)}
-    </>}
-    {page==="History"&&<>{!rows("jobs").length&&"No exports yet."}{rows("jobs").map(j=><article key={j.id}>{j.status} · {new Date(j.created*1000).toLocaleString()} {j.result&&<a href={"/api/assets/"+j.result}>Download MP4</a>}</article>)}
-      {rows("prompts").map(a=><article key={a.id}>{a.body}</article>)}</>}
-    </fieldset></main></div>
+          <button className="mobile-signout" aria-label="Sign out" onClick={()=>act("logout")}><Glyph name="logout"/></button>
+        </div>
+      </header>
+
+      <section className="content-area">
+        {note&&status}
+        <fieldset disabled={busy} className="content-fieldset">
+          {page==="Studio"&&<div className="page-stack">
+            <section className="studio-welcome">
+              <div className="welcome-copy">
+                <span className="eyebrow light-eyebrow">YOUR CREATIVE WORKSPACE</span>
+                <h2>Make something worth watching.</h2>
+                <p>Bring your still images together, arrange your scenes and export a short film.</p>
+              </div>
+              <div className="welcome-art" aria-hidden="true"><span className="art-orbit orbit-one"/><span className="art-orbit orbit-two"/><span className="art-play"><Glyph name="film"/></span></div>
+            </section>
+
+            <section className="content-card">
+              <div className="section-heading">
+                <span className="step-number">01</span>
+                <div><h2>Create a project</h2><p>Give this film a name so you can find it later.</p></div>
+              </div>
+              <form className="project-form" onSubmit={submit("projects")}>
+                <label className="field-grow">Project name<input name="name" placeholder="e.g. Summer story, Brand introduction…" required/></label>
+                <button className="primary-button" type="submit"><Glyph name="plus"/> Create project</button>
+              </form>
+              {rows("projects").length>0&&<div className="project-count"><span className="mini-status-dot"/>{rows("projects").length} saved project{rows("projects").length===1?"":"s"} in your studio</div>}
+            </section>
+
+            <section className="content-card storyboard-card">
+              <div className="section-heading">
+                <span className="step-number">02</span>
+                <div><h2>Build your storyboard</h2><p>Choose a project, add images and arrange the scenes in order.</p></div>
+              </div>
+              <form className="storyboard-form" onSubmit={submit("jobs")}>
+                <div className="form-grid">
+                  <label>Project<select aria-label="Project" name="project" required defaultValue={rows("projects")[0]?.id||""}>
+                    {rows("projects").length===0?<option value="">Create a project first</option>:rows("projects").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select></label>
+                  <label>Character (optional)<select name="character"><option value="">No character</option>{rows("characters").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+                </div>
+
+                <div className="scene-picker-heading">
+                  <div><h3>Choose your images</h3><p>Select images from your Library to create scenes.</p></div>
+                  <span className="count-pill">{scenes.length} / 18 scenes</span>
+                </div>
+                <div className="image-picker" role="group" aria-label="Choose scene images from Library">
+                  {!images.length&&<div className="empty-state compact-empty"><span className="empty-icon"><Glyph name="image"/></span><b>Your Library is empty</b><p>Upload a few images to get started.</p><button type="button" className="text-action" onClick={()=>setPage("Library")}>Go to Library <Glyph name="arrow"/></button></div>}
+                  {images.map(a=>{
+                    const added=scenes.filter(s=>s.id===a.id).length
+                    return <button type="button" key={a.id}
+                      className={"image-choice"+(added?" is-selected":"")}
+                      aria-pressed={added>0} disabled={scenes.length>=18}
+                      onClick={()=>setScenes([...scenes,{id:a.id,seconds:4,caption:""}])}>
+                      <span className="image-choice-preview"><img src={"/api/assets/"+a.id+"/preview"} alt={"Preview of image "+a.id.slice(0,8)} loading="lazy"/></span>
+                      <span className="image-choice-meta"><b>Image {a.id.slice(0,8)}</b><small>{added?("Added "+added+" time"+(added===1?"":"s")):"Add to storyboard"}</small></span>
+                      <span className="add-indicator">{added?"✓":"+"}</span>
+                    </button>
+                  })}
+                </div>
+
+                {scenes.length>0&&<div className="scene-list">
+                  <div className="scene-picker-heading"><div><h3>Your scenes</h3><p>Drag is not required—use the arrows to change the order.</p></div><span className="count-pill">{scenes.reduce((sum,s)=>sum+s.seconds,0)} sec total</span></div>
+                  {scenes.map(({id,seconds,caption},i)=><div key={i} className="scene-row">
+                    <div className="scene-thumb-wrap"><img src={"/api/assets/"+id+"/preview"} alt={"Scene "+(i+1)+" preview"} loading="lazy"/><span className="scene-index">{String(i+1).padStart(2,"0")}</span></div>
+                    <div className="scene-fields">
+                      <div className="scene-title-row"><b>Scene {i+1}</b><span>Image {id.slice(0,8)}</span></div>
+                      <div className="scene-controls">
+                        <label>Duration<select value={seconds} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,seconds:Number(e.target.value)}:s))}>
+                          {Array.from({length:10},(_,n)=><option key={n} value={n+1}>{n+1} sec</option>)}
+                        </select></label>
+                        <label className="caption-field">Caption (optional)<input value={caption} maxLength={80} placeholder="Add a short caption…" onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,caption:e.target.value}:s))}/></label>
+                      </div>
+                      <div className="scene-actions">
+                        <button type="button" className="subtle-button" disabled={!i} onClick={()=>setScenes(moveScene(scenes,i,-1))}>Move earlier</button>
+                        <button type="button" className="subtle-button" disabled={i===scenes.length-1} onClick={()=>setScenes(moveScene(scenes,i,1))}>Move later</button>
+                        <button type="button" className="danger-text-button" onClick={()=>setScenes(scenes.filter((_,j)=>i!==j))}>Remove scene</button>
+                      </div>
+                    </div>
+                  </div>)}
+                </div>}
+
+                <div className="export-settings">
+                  <div className="section-heading small-heading">
+                    <span className="step-number">03</span>
+                    <div><h2>Export settings</h2><p>Choose the format that fits where you will share your video.</p></div>
+                  </div>
+                  <div className="form-grid export-grid">
+                    <label>Frame ratio<select name="frame_ratio" defaultValue="16:9">
+                      <option value="16:9">16:9 · Landscape (YouTube)</option>
+                      <option value="9:16">9:16 · Portrait (TikTok / Reels)</option>
+                    </select></label>
+                    <label>Scene notes (optional)<textarea name="prompt" placeholder="Describe the mood, style or visual direction…"/></label>
+                  </div>
+                  <div className="audio-grid">
+                    <label>Voice-over<select name="voice"><option value="">No voice-over</option>{tracks}</select></label>
+                    <label>Music<select name="music"><option value="">No music</option>{tracks}</select></label>
+                  </div>
+                </div>
+
+                <div className="export-footer">
+                  <div className="export-summary"><span className="export-summary-icon"><Glyph name="film"/></span><span><b>Ready to export?</b><small>{scenes.length?scenes.length+" scenes · "+scenes.reduce((sum,s)=>sum+s.seconds,0)+" seconds · 720p MP4":"Add at least one image to continue"}</small></span></div>
+                  <button className="primary-button export-button" disabled={!scenes.length||!rows("projects").length||user.balance<=user.reserved}><Glyph name="spark"/> Export video <span className="button-cost">1 credit</span></button>
+                </div>
+                <p className="fine-print">Your video uses gentle zoom and fade motion. You can preview and download completed exports in your Library. Photos and videos are automatically removed after 30 days.</p>
+              </form>
+            </section>
+          </div>}
+
+          {page==="Library"&&<div className="page-stack">
+            <section className="content-card upload-card">
+              <div className="section-heading">
+                <span className="step-number"><Glyph name="upload"/></span>
+                <div><h2>Upload to your Library</h2><p>Add images for your storyboards or audio for your films.</p></div>
+              </div>
+              <form className="upload-form" onSubmit={submit("assets")}>
+                <div className="upload-dropzone">
+                  <span className="upload-icon"><Glyph name="upload"/></span>
+                  <div><b>Choose a file from your device</b><small>JPG, PNG or WAV · Images up to 5 MB · WAV up to 36 MB</small></div>
+                  <input type="file" accept="image/jpeg,image/png,audio/wav,.wav" name="file" required/>
+                </div>
+                <button className="primary-button" aria-label="Upload"><Glyph name="upload"/> Upload</button>
+              </form>
+            </section>
+            <div className="library-heading-row"><div><h2>Your media</h2><p>All your uploaded files and finished videos in one place.</p></div><span className="count-pill">{rows("assets").length} items</span></div>
+            {!rows("assets").length?<div className="empty-state"><span className="empty-icon"><Glyph name="library"/></span><h3>Your Library is waiting</h3><p>Upload your first image or audio file to begin creating.</p></div>:
+              <div className="library-grid">{rows("assets").map(a=>a.kind==="image"?
+                <article key={a.id} className="library-image-card media-card">
+                  <a className="library-preview" href={"/api/assets/"+a.id+"/preview"} target="_blank" rel="noopener noreferrer">
+                    <img src={"/api/assets/"+a.id+"/preview"} alt={"Uploaded image "+a.id.slice(0,8)} loading="lazy"/>
+                  </a>
+                  <div className="media-card-info"><div className="media-title"><b>Image {a.id.slice(0,8)}</b><span className="media-type">PHOTO</span></div>
+                    <p>Expires {new Date((a.created+2592000)*1000).toLocaleDateString()}</p>
+                    <div className="media-actions"><a href={"/api/assets/"+a.id}><Glyph name="download"/> Download</a>
+                      <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"image")}><Glyph name="trash"/> Delete photo</button></div>
+                  </div>
+                </article>:a.kind==="video"?
+                <article key={a.id} className="library-video-card media-card">
+                  <div className="video-preview"><video controls playsInline preload="metadata" src={"/api/assets/"+a.id+"/preview"} aria-label={"Play video "+a.id.slice(0,8)}>Your browser does not support video playback.</video></div>
+                  <div className="media-card-info"><div className="media-title"><b>Video {a.id.slice(0,8)}</b><span className="media-type video-type">VIDEO</span></div>
+                    <p>Expires {new Date((a.created+2592000)*1000).toLocaleDateString()}</p>
+                    <div className="media-actions"><a href={"/api/assets/"+a.id}><Glyph name="download"/> Download</a>
+                      <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"video")}><Glyph name="trash"/> Delete video</button></div>
+                  </div>
+                </article>:
+                <article key={a.id} className="media-card audio-card"><span className="upload-icon"><Glyph name="film"/></span><div><b>Audio {a.id.slice(0,8)}</b><a href={"/api/assets/"+a.id}>Download audio</a></div></article>)}</div>}
+            <p className="retention-note"><Glyph name="clock"/> Photos and videos expire 30 days after upload or export. Audio files are kept.</p>
+          </div>}
+
+          {page==="Characters"&&<div className="page-stack">
+            <section className="content-card">
+              <div className="section-heading"><span className="step-number">01</span><div><h2>Create a character</h2><p>Save a character description and optional portrait for your projects.</p></div></div>
+              <form className="character-form" onSubmit={submit("characters")}>
+                <label>Name<input name="name" placeholder="Character name" required/></label>
+                <label>Appearance and personality<textarea name="bible" placeholder="Describe appearance, clothing, voice and personality…" required/></label>
+                <label>Portrait (optional)<select name="portrait" value={portrait} onChange={e=>setPortrait(e.target.value)}><option value="">No portrait</option>{options}</select></label>
+                {portrait&&<div className="portrait-preview"><img src={"/api/assets/"+portrait+"/preview"} alt="Selected character portrait" loading="lazy"/><span>Selected portrait</span></div>}
+                <button className="primary-button"><Glyph name="plus"/> Save character</button>
+              </form>
+            </section>
+            <div className="library-heading-row"><div><h2>Your characters</h2><p>Character notes saved for future storyboards.</p></div><span className="count-pill">{rows("characters").length} saved</span></div>
+            {!rows("characters").length?<div className="empty-state"><span className="empty-icon"><Glyph name="characters"/></span><h3>No characters yet</h3><p>Create a character to keep visual notes together.</p></div>:
+              <div className="character-grid">{rows("characters").map(a=><article className="character-card" key={a.id}>{a.portrait&&<img src={"/api/assets/"+a.portrait+"/preview"} alt={a.name+" portrait"}/>}<div><b>{a.name}</b><p>{a.bible}</p></div></article>)}</div>}
+          </div>}
+
+          {page==="Wallet"&&<div className="page-stack">
+            <section className="wallet-overview">
+              <div><span className="eyebrow light-eyebrow">YOUR MOLA BALANCE</span><h2>{available} <small>credits</small></h2><p>{user.reserved} credits currently held for exports.</p></div>
+              <span className="wallet-art"><Glyph name="wallet"/></span>
+            </section>
+            <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>Contact the MOLA team for pricing and manual credit support.</p></div></div>
+              <p className="wallet-warning">MOLA is currently in its pilot stage. Do not send real money.</p>
+              <p>Your MOLA ID · <code>{user.id}</code></p>
+              <a className="telegram" aria-label="Contact @MOLA_Suppor_t on Telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact MOLA Support on Telegram <Glyph name="arrow"/></a>
+              <p className="fine-print">Share your MOLA ID in the chat. Never share your password or recovery code. No receipt upload is required.</p>
+            </section>
+            {rows("manual").length>0&&<section className="content-card"><h2>Manual transactions</h2>{rows("manual").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.reference} · {a.amount_mmk} MMK · {a.delta} credits</article>)}</section>}
+            {rows("payments").length>0&&<section className="content-card"><h2>Payments</h2>{rows("payments").map(a=><article key={a.id}>{a.reference} · {a.status}</article>)}</section>}
+            {rows("wallet_transactions").length>0&&<section className="content-card"><h2>Credit activity</h2>{rows("wallet_transactions").map(a=><article key={a.id}>{a.event.split(":")[0]} · change {a.delta} · held change {a.held}</article>)}</section>}
+          </div>}
+
+          {page==="Settings"&&<div className="page-stack"><section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="settings"/></span><div><h2>Account security</h2><p>Keep your recovery code up to date and stored safely.</p></div></div>
+            <form onSubmit={submit("recovery")}><h3>Replace recovery code</h3><p>Creating a new code invalidates the old one immediately.</p><PasswordField label="Current password" busy={busy}/><button className="primary-button">Generate new code</button></form>
+          </section></div>}
+
+          {page==="History"&&<div className="page-stack"><div className="library-heading-row"><div><h2>Your exports</h2><p>Find and download your previous videos.</p></div><span className="count-pill">{rows("jobs").length} exports</span></div>
+            {!rows("jobs").length?<div className="empty-state"><span className="empty-icon"><Glyph name="history"/></span><h3>No exports yet</h3><p>Your completed videos will appear here.</p><button className="text-action" onClick={()=>setPage("Studio")}>Create your first video <Glyph name="arrow"/></button></div>:
+              <div className="history-list">{rows("jobs").map(j=><article className="history-card" key={j.id}><span className="history-icon"><Glyph name="film"/></span><div><b>{j.status==="complete"?"Video ready":j.status}</b><p>{new Date(j.created*1000).toLocaleString()}</p></div>{j.result&&<a className="download-button" href={"/api/assets/"+j.result}><Glyph name="download"/> Download MP4</a>}</article>)}</div>}
+            {rows("prompts").length>0&&<section className="content-card"><h2>Saved notes</h2>{rows("prompts").map(a=><article key={a.id}>{a.body}</article>)}</section>}
+          </div>}
+
+          {page==="Review"&&<div className="page-stack">{!rows("admin").length&&<div className="empty-state">No pending reviews.</div>}{rows("admin").map(a=><article key={a.id}>
+            {Date.now()>=(a.proof_created+2592000)*1000?<span>{a.reference} · Proof expired</span>:<a href={"/api/admin/proof/"+a.id}>{a.reference} · Download proof</a>}
+            {[true,false].map(ok=><button key={String(ok)} onClick={()=>confirm("Confirm decision?")&&act("admin/payment/"+a.id+"?approve="+ok)}>{ok?"Approve":"Reject"}</button>)}</article>)}
+            <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh</button></div>}
+
+          {page==="Admin"&&user.role==="admin"&&<div className="page-stack">
+            <section className="content-card"><h2>Manual transactions</h2><p>Verify the transaction yourself. Use fictional payments during testing.</p>
+              <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh dashboard</button>
+              <label>Find a customer by email or MOLA ID<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search customer…"/></label>
+              {search.trim()&&rows("users").filter(u=>u.role==="customer"&&!u.suspended&&[u.email,u.id].some(v=>v.toLowerCase().includes(search.trim().toLowerCase()))).map(u=>
+                <form key={u.id} onSubmit={e=>{e.preventDefault();const form=e.currentTarget,fields=new FormData(form);const delta=Number(fields.get("delta")),amount_mmk=Number(fields.get("amount_mmk")),reference=String(fields.get("reference")).trim();if(!delta){setNote("Enter a nonzero credit change.");return}if(confirm("Record "+reference+" for "+u.email+" · "+amount_mmk+" MMK · "+delta+" credits?"))void act("admin/manual/"+u.id,{delta,amount_mmk,reference,confirmed:true},form)}}>
+                  <b>{u.email}</b><p>{u.id}</p><label>Unique transaction reference<input name="reference" minLength={4} maxLength={64} required/></label><label>Amount in MMK (0 for a correction)<input name="amount_mmk" type="number" min={0} max={1000000000000} required/></label><label>Credits to add or deduct<input name="delta" type="number" min={-100000} max={100000} required/></label><button className="primary-button">Record verified transaction</button>
+                </form>)}
+            </section>
+            <section className="content-card"><h2>Recent transactions</h2>{rows("manualLog").map(r=><article key={r.id}>{new Date(r.created*1000).toLocaleString()} · {r.email} · {r.reference} · {r.amount_mmk} MMK · {r.delta} credits</article>)}</section>
+            <section className="content-card"><h2>Accounts</h2>{rows("users").map(u=><article key={u.id}>{u.email} · {u.role}{u.role==="customer"&&<button onClick={()=>{if(confirm((u.suspended?"Restore ":"Suspend ")+u.email+"?"))void act("admin/suspend/"+u.id+"?block="+!u.suspended)}}>{u.suspended?"Restore":"Suspend"}</button>}</article>)}</section>
+            <section className="content-card"><h2>Provider budget · adapter offline</h2>{!rows("budgets").length&&<p>No recorded requests.</p>}{rows("budgets").map(b=><article key={b.month}>{b.month} · spent ${(b.spent/100).toFixed(2)} · held ${(b.reserved/100).toFixed(2)} · {b.spent+b.reserved>=2000?"Blocked":b.spent+b.reserved>=1800?"Hold":b.spent+b.reserved>=1500?"Warning":b.spent+b.reserved>=1000?"Review":"Within budget"}</article>)}</section>
+            <section className="content-card"><h2>Invoice review</h2>{!rows("unsettled").length&&<p>No outstanding reservations.</p>}{rows("unsettled").map(r=><form key={r.id} onSubmit={e=>{e.preventDefault();const cents=Number(new FormData(e.currentTarget).get("cents"));if(confirm("Verified the final invoice for "+r.id+" at "+cents+" cents? This permanently closes the hold."))void act("admin/reconcile/"+r.id,{cents,confirmed:true})}}><p>{r.month} · {r.status} · {r.estimate} cents held</p><p>Request {r.id} · Provider ID {r.external_id||"unknown"}</p><label>Confirmed cost in US cents<input name="cents" type="number" min={0} max={1000000} step={1} required/></label><button className="primary-button">Record final amount</button></form>)}</section>
+            <section className="content-card"><h2>Recent jobs</h2>{!rows("queue").length&&<p>No jobs.</p>}{rows("queue").map(j=><article key={j.id}>{j.id.slice(0,8)} · {j.status}</article>)}</section>
+            <section className="content-card"><h2>Audit trail</h2>{!rows("audit").length&&<p>No events.</p>}{rows("audit").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.action} · {a.actor.slice(0,8)} → {a.target.slice(0,8)}</article>)}</section>
+          </div>}
+        </fieldset>
+      </section>
+    </main>
+  </div>
 }
