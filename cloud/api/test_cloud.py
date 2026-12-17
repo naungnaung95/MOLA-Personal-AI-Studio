@@ -142,17 +142,41 @@ class Suite(unittest.TestCase):
              patch("storage.signed", return_value="https://storage.example/image") as signed:
             response = self.a.get("/api/assets/" + key + "/preview", follow_redirects=False)
         self.assertEqual(response.status_code, 307)
-        signed.assert_called_once_with(key, 90, inline=True)
+        signed.assert_called_once_with(key, 90, inline=True, content_type="image/jpeg")
+
+    def test_remote_video_preview_uses_inline_response(self):
+        from unittest.mock import patch
+        from db import now, uid, transaction
+        key = uid()
+        owner = self.a.get("/api/me").json()["id"]
+        with transaction() as db:
+            db.run("INSERT INTO assets VALUES(:i,:o,'video',:s,:n)",
+                   i=key,o=owner,s=16,n=now())
+        with patch("storage.remote", return_value="test-bucket"), \
+             patch("storage.signed", return_value="https://storage.example/video") as signed:
+            response = self.a.get("/api/assets/" + key + "/preview", follow_redirects=False)
+        self.assertEqual(response.status_code, 307)
+        signed.assert_called_once_with(key, 90, inline=True, content_type="video/mp4")
 
     def test_signed_image_preview_sets_inline_content_type(self):
         from unittest.mock import patch
         import storage
         with patch("storage.remote", return_value="test-bucket"), \
              patch("storage.client") as client:
-            storage.signed("image-key", 90, inline=True)
+            storage.signed("image-key", 90, inline=True, content_type="image/jpeg")
         params = client.return_value.generate_presigned_url.call_args.kwargs["Params"]
         self.assertEqual(params["ResponseContentDisposition"], "inline")
         self.assertEqual(params["ResponseContentType"], "image/jpeg")
+
+    def test_signed_video_preview_sets_inline_content_type(self):
+        from unittest.mock import patch
+        import storage
+        with patch("storage.remote", return_value="test-bucket"), \
+             patch("storage.client") as client:
+            storage.signed("video-key", 90, inline=True, content_type="video/mp4")
+        params = client.return_value.generate_presigned_url.call_args.kwargs["Params"]
+        self.assertEqual(params["ResponseContentDisposition"], "inline")
+        self.assertEqual(params["ResponseContentType"], "video/mp4")
 
     def enqueue(self):
         from db import uid
@@ -169,8 +193,16 @@ class Suite(unittest.TestCase):
         self.assertTrue(tick())
         job = self.a.get("/api/studio").json()["jobs"][0]
         self.assertEqual(job["status"],"complete")
-        self.assertEqual(self.a.get("/api/assets/"+job["result"]).content[4:8],b"ftyp")
+        video = self.a.get("/api/assets/"+job["result"])
+        self.assertEqual(video.content[4:8],b"ftyp")
+        preview = self.a.get("/api/assets/"+job["result"]+"/preview")
+        self.assertEqual(preview.status_code,200)
+        self.assertEqual(preview.headers["content-type"],"video/mp4")
+        self.assertNotIn("attachment",preview.headers.get("content-disposition","").lower())
+        self.assertEqual(preview.content[4:8],b"ftyp")
         self.assertEqual(self.a.get("/api/me").json()["balance"],9)
+        outsider = self.account("video-outsider")
+        self.assertEqual(outsider.get("/api/assets/"+job["result"]+"/preview").status_code,404)
 
     def test_recovery(self):
         from worker import claim,finish
