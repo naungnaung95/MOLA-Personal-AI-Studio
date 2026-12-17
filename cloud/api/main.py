@@ -221,7 +221,7 @@ def logout(req: Request, response: Response, user=USER, db=DB):
 
 @app.get("/api/me")
 def me(user=USER,db=DB):
-    return {**user,**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
+    return {**user,"kie_enabled":user["role"]=="admin" and os.getenv("KIE_ENABLED")=="1" and bool(storage.remote()),**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
 
 
 def owned(db, table, key, owner):
