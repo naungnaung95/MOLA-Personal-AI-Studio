@@ -594,3 +594,77 @@ class Suite(unittest.TestCase):
         overview = admin.get("/api/admin").json()
         self.assertEqual(len(overview["manual"]), 2)
         self.assertEqual(len([a for a in overview["audit"] if a["action"]=="manual credit adjustment"]), 2)
+
+    def pilot_job(self):
+        from db import uid
+        photo = self.funded()
+        project = self.a.post("/api/projects",json={"name":"AI"}).json()["id"]
+        data = dict(project=project, images=[photo], key=uid(), seconds=5,
+                    ai_consent=True, prompt="Slow camera pan", frame_ratio="9:16")
+        self.assertEqual(self.a.post("/api/jobs",json=data).status_code,403)
+        with transaction() as db:
+            db.run("UPDATE users SET role='admin' WHERE email='a@example.org'")
+        return data
+
+    def test_ai_video(self):
+        import httpx
+        import subprocess
+        from db import uid
+        from unittest.mock import patch
+        from worker import tick
+        data = self.pilot_job()
+        with patch.dict(os.environ,MOLA_AI_VIDEO="0"):
+            self.assertEqual(self.a.post("/api/jobs",json=data).status_code,403)
+        external = uid()
+        movie = Path(self.temp.name)/"test.mp4"
+        subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=size=180x320:rate=24",
+                        "-t","5","-c:v","libx264",str(movie)],check=True)
+        def response(body):
+            return httpx.Response(200,json=body,request=httpx.Request("GET","https://queue.fal.run"))
+        with patch.dict(os.environ,MOLA_AI_VIDEO="1",FAL_CONFIGURED="1",FAL_KEY="fake"):
+            for invalid in (dict(images=data["images"]*2),dict(prompt=" "),dict(seconds=6),
+                            dict(durations=[4]),dict(ai_consent="true")):
+                self.assertEqual(self.a.post("/api/jobs",json=data|invalid).status_code,422)
+            job = self.a.post("/api/jobs",json=data).json()["id"]
+            self.assertEqual(self.a.post("/api/jobs",json=data).json()["id"],job)
+            with patch("ai_video.httpx.Client") as factory, patch("ai_video.httpx.stream") as stream:
+                api = factory.return_value.__enter__.return_value
+                api.post.return_value = response({"request_id":external})
+                api.get.side_effect = [TimeoutError(),response({"status":"COMPLETED"}),
+                                       response({"video":{"url":"https://v3.fal.media/video.mp4"}})]
+                cdn = stream.return_value.__enter__.return_value
+                cdn.iter_raw.return_value = [movie.read_bytes()]
+                self.assertTrue(tick())
+                self.assertTrue(tick())
+                api.post.assert_called_once()
+                payload = api.post.call_args.kwargs["json"]
+                self.assertTrue(payload["image_url"].startswith("data:image/jpeg;base64,"))
+                self.assertEqual(payload["duration"],"5")
+                self.assertEqual(api.get.call_args.args[0],"/fal-ai/wan-25-preview/requests/"+external)
+                self.assertNotIn("Authorization",stream.call_args.kwargs["headers"])
+        result = self.a.get("/api/studio").json()["jobs"][0]
+        self.assertEqual(result["status"],"complete")
+        self.assertEqual(self.video_dimensions(self.a.get("/api/assets/"+result["result"]).content),(720,1280))
+        self.assertEqual(self.a.get("/api/me").json()["balance"],9)
+
+    def test_ai_unknown_receipt(self):
+        from unittest.mock import patch
+        from worker import tick
+        from ai_video import download
+        for url in ["http://fal.media/x","https://fal.media.invalid/x","https://localhost/x"]:
+            with self.assertRaises(ValueError):
+                download(url,None)
+        data = self.pilot_job()
+        with patch.dict(os.environ,MOLA_AI_VIDEO="1",FAL_CONFIGURED="1",FAL_KEY="fake"):
+            job = self.a.post("/api/jobs",json=data).json()["id"]
+            with patch("ai_video.httpx.Client") as factory:
+                api = factory.return_value.__enter__.return_value
+                api.post.side_effect = TimeoutError()
+                for _ in range(3):
+                    self.assertTrue(tick())
+                api.post.assert_called_once()
+        with transaction() as db:
+            hold = db.one("SELECT * FROM provider_requests WHERE id=:i",i=job)
+            self.assertEqual((hold["status"],hold["estimate"]),("uncertain",50))
+        wallet = self.a.get("/api/me").json()
+        self.assertEqual((wallet["balance"],wallet["reserved"]),(10,0))
