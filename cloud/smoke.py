@@ -1,7 +1,22 @@
 """Run only against a disposable local HTTPS stack using fictional accounts."""
 import secrets
+from io import BytesIO
+
+from PIL import Image
 
 from playwright.sync_api import expect, sync_playwright
+
+
+def check_eye(page, value):
+    field = page.locator('input[name="password"]')
+    expect(field).to_have_attribute("type", "password")
+    field.fill(value)
+    page.get_by_role("button", name="Show password", exact=True).click()
+    expect(field).to_have_attribute("type", "text")
+    expect(field).to_have_value(value)
+    page.get_by_role("button", name="Hide password", exact=True).press("Space")
+    expect(field).to_have_attribute("type", "password")
+    expect(field).to_have_value(value)
 
 
 def smoke():
@@ -12,25 +27,58 @@ def smoke():
         try:
             page = browser.new_page()
             page.goto("https://localhost")
+            submissions = []
+            page.on("request", lambda req: submissions.append(req.method) if req.method == "POST" else None)
+            page.get_by_role("button", name="Forgot password?", exact=True).click()
+            check_eye(page, password)
+            expect(page.locator('input[name="code"]')).to_have_attribute("type", "password")
+            page.get_by_role("button", name="Back to login", exact=True).click()
             page.get_by_role("button", name="Register", exact=True).click()
             page.get_by_label("Email").fill(identity)
-            page.get_by_label("Password ·").fill(password)
+            check_eye(page, password)
+            assert not submissions
             page.get_by_role("button", name="Create account").click()
             page.get_by_role("button", name="Saved · Sign in").click()
             page.get_by_label("Email").fill(identity)
+            check_eye(page, password + "-wrong")
+            page.get_by_role("button", name="Show password", exact=True).click()
+            page.get_by_role("button", name="Sign in", exact=True).click()
+            expect(page.get_by_role("status")).to_contain_text("login/401")
+            expect(page.locator('input[name="password"]')).to_have_attribute("type", "password")
             page.get_by_label("Password ·").fill(password)
             page.get_by_role("button", name="Sign in", exact=True).click()
             page.get_by_label("Project name").fill("Test storyboard")
             page.get_by_role("button", name="Create project").click()
             project = page.get_by_role("combobox", name="Project", exact=True)
             expect(project).to_contain_text("Test storyboard")
+            page.get_by_role("button", name="Library", exact=True).click()
+            image = BytesIO()
+            Image.new("RGB", (32, 24), "blue").save(image, format="PNG")
+            page.locator('input[type="file"]').set_input_files({
+                "name": "preview.png", "mimeType": "image/png", "buffer": image.getvalue()
+            })
+            page.get_by_role("button", name="Upload", exact=True).click()
+            thumbnail = page.locator(".library-image-card img")
+            expect(thumbnail).to_be_visible()
+            expect(thumbnail).to_have_js_property("naturalWidth", 32)
+            page.get_by_role("button", name="Studio", exact=True).click()
+            choice = page.locator(".image-choice")
+            expect(choice).to_be_visible()
+            expect(choice.locator("img")).to_have_js_property("naturalWidth", 32)
+            choice.click()
+            scene_preview = page.locator(".scene-row img")
+            expect(scene_preview).to_be_visible()
+            expect(scene_preview).to_have_js_property("naturalWidth", 32)
             page.reload()
+            project = page.get_by_role("combobox", name="Project", exact=True)
             expect(project).to_contain_text("Test storyboard")
             expect(page.get_by_role("button", name="Admin", exact=True)).to_have_count(0)
             page.get_by_role("button", name="Wallet", exact=True).click()
             contact = page.get_by_role("link", name="Contact @MOLA_Suppor_t on Telegram")
             expect(contact).to_have_attribute("href", "https://t.me/MOLA_Suppor_t")
             expect(page.locator("input[type=file]")).to_have_count(0)
+            page.get_by_role("button", name="Settings", exact=True).click()
+            check_eye(page, password)
             page.get_by_role("button", name="Sign out").click()
             expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
         finally:

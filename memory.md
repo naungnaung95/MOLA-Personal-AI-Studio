@@ -136,3 +136,13 @@ Next action after the owner-approved pilot merge is to validate private staging 
 43. 2026-12-16 • Investigated the Codespaces registration 403 on main a9ab73f. Added a narrow origin check for the forwarded 8080 preview and regression tests for registration, login and rejected requests. Updated the Burmese README. All 19 test_cloud tests passed locally with temporary SQLite. Live Codespaces headers and PostgreSQL registration remain unverified.
 
 44. 2026-12-16 • Confirmed PR #16 merged with passing CI. The user still saw a generic registration error. Added a guarded localhost Host case and safe UI error categories. Local tests passed (20 SQLite backend and 5 Node tests). Actual forwarded headers, deployed version and live registration remain unverified.
+
+45. 2026-12-16 • Investigated a sign-in failure after PR #17. Added sign-in, session and dashboard errors, email trimming, autofill hints and a browser retry test. Six Node tests and three SQLite authentication tests passed locally. The live preview response and installed commit are unknown. No user credentials or live data accessed.
+
+46. 2026-12-16 • Added a password visibility control to login, registration, reset and Settings. Added browser checks for click and keyboard toggles, value preservation, submission and recovery-code masking. Updated Burmese instructions. Local TSX transformation, Python compilation and six Node tests passed. The running Codespace needs a frontend rebuild.
+
+
+47. 2026-12-17 • Replaced the Storyboard image dropdown with a visual thumbnail picker, added Library thumbnails, per-scene previews and a selected character portrait preview. Added an authenticated inline-only image preview route for local and R2 storage while retaining attachment downloads. Extended API tests and the HTTPS browser smoke test with a disposable image. Updated the Burmese README, English user guide and engineering decision log. PR #18 remains the review target; CI and live Codespaces verification are pending. No account data, credits, production media or deployment settings changed.
+
+
+48. 2026-12-17 • Added inline MP4 playback to the Library using native video controls, a separate download link and responsive card styling. Extended the authenticated preview endpoint to serve only image/jpeg and video/mp4 inline, with explicit MIME overrides for local files and signed R2 URLs. Added rendered-video, ownership and remote-signing tests. Updated Burmese README, English user guide and engineering decision log. PR #18 remains open; CI is running. No deployment, account, credit or production media changes.

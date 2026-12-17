@@ -1,7 +1,7 @@
 "use client"
 import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
-import {useEffect,useState,FormEvent} from "react"
+import {useEffect,useId,useState,FormEvent} from "react"
 
 type User = {id:string,email:string,role:string,balance:number,reserved:number}
 type Item = {id:string,name:string,kind:string,status:string,created:number,
@@ -10,14 +10,43 @@ type Item = {id:string,name:string,kind:string,status:string,created:number,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
 type Lists = Record<string,Item[]>
 
-async function api(path:string, data?:object) {
+async function api(path:string, data?:object, initial=false) {
   const body = data instanceof FormData ? data : JSON.stringify(data)
   const res = await fetch("/api/"+path,{method:data?"POST":"GET",body,
-    headers:{"X-Mola":"1",...(data ? {"X-Mola-Preview":window.location.origin} : {}),...(data instanceof FormData?{}:{"Content-Type":"application/json"})}})
-  if (!res.ok && path==="register") throw Error(await registrationError(res))
+    headers:{"X-Mola":"1",...(data ? {"X-Mola-Preview":window.location.origin} : {}),...(data instanceof FormData?{}:{"Content-Type":"application/json"})}}).catch(()=>{throw Error("Connection failed ("+path.split("/")[0]+"). Reopen the preview.")})
+  if (initial && path==="me" && res.status===401) return null
+  if (!res.ok && ["register","login","me","studio","admin"].includes(path))
+    throw Error(await registrationError(res,path))
   if (!res.ok) throw Error(({401:"Please sign in again.",409:"Check your credits or duplicate submission.",
     422:"Check your fields and image format.",413:"Storage or file limit exceeded."} as Record<number,string>)[res.status] || "Request failed. Try again.")
-  return res.json()
+  return res.json().catch(()=>{throw Error("Unexpected response ("+path.split("/")[0]+"). Reopen the preview.")})
+}
+
+function PasswordField({label,creating=false,busy}:{
+  label:string,creating?:boolean,busy:boolean
+}){
+  const id=useId()
+  const [visible,setVisible]=useState(false)
+  useEffect(()=>{if(busy)setVisible(false)},[busy])
+  const action=visible?"Hide password":"Show password"
+  return <div className="password-field">
+    <label htmlFor={id}>{label}</label>
+    <div className="password-control">
+      <input id={id} type={visible?"text":"password"} name="password" required minLength={12}
+        autoComplete={creating?"new-password":"current-password"} autoCapitalize="none"
+        autoCorrect="off" spellCheck={false}/>
+      <button type="button" className="password-toggle" aria-controls={id}
+        aria-label={action} title={action} disabled={busy}
+        onMouseDown={e=>e.preventDefault()} onClick={()=>setVisible(v=>!v)}>
+        <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+          <circle cx="12" cy="12" r="3"/>
+          {visible&&<path d="M3 3l18 18"/>}
+        </svg>
+      </button>
+    </div>
+  </div>
 }
 
 export default function Home(){
@@ -31,6 +60,7 @@ export default function Home(){
   const [note,setNote]=useState("")
   const [busy,setBusy]=useState(false)
   const [scenes,setScenes]=useState<{id:string,seconds:number,caption:string}[]>([])
+  const [portrait,setPortrait]=useState("")
   const [key,setKey]=useState("")
   const [ready,setReady]=useState(false)
   const rows=(table:string)=>lists[table]||[]
@@ -38,8 +68,9 @@ export default function Home(){
   const tracks=rows("assets").filter(a=>a.kind==="audio").map(a=>
     <option key={a.id} value={a.id}>WAV {a.id.slice(0,8)}</option>)
   const options=images.map(a=><option key={a.id} value={a.id}>Image {a.id.slice(0,8)}</option>)
-  async function refresh(){
-    const me:User=await api("me")
+  async function refresh(initial=false){
+    const me:User|null=await api("me",undefined,initial)
+    if(!me)return
     const studio=await api("studio")
     if(me.role==="admin"){
       const admin=await api("admin")
@@ -51,7 +82,7 @@ export default function Home(){
   }
   useEffect(()=>{
     setKey(crypto.randomUUID())
-    refresh().catch(e=>{if(!e.message.includes("sign in"))setNote(e.message)}).finally(()=>setReady(true))
+    refresh(true).catch(e=>setNote(e.message)).finally(()=>setReady(true))
   },[])
   useEffect(()=>{
     if(!user)return
@@ -81,6 +112,7 @@ export default function Home(){
       if(path==="logout"){location.reload();return}
       if(path==="jobs"){setKey(crypto.randomUUID());setScenes([])}
       form?.reset()
+      if(path==="characters")setPortrait("")
       await refresh()
       setNote(path==="jobs"?"Render queued.":"Saved")
     } catch(e){setNote(String(e))}
@@ -91,6 +123,7 @@ export default function Home(){
       e.preventDefault()
       const form=e.currentTarget, fd=new FormData(form)
       const data=Object.fromEntries([...fd.entries()].filter(([,v])=>v!==""))
+      if(typeof data.email==="string")data.email=data.email.trim()
       if(path==="jobs"){
         let captions:string[]
         try {captions=sceneCaptions(scenes.map(s=>s.caption).join("\n"),scenes.length)}
@@ -111,9 +144,10 @@ export default function Home(){
     <h1>Turn stills into<br/>a short film.</h1><p>Storyboard preview · 720p MP4 · No paid AI calls</p>
     <form key={reset?"reset":register?"register":"login"} onSubmit={submit(reset?"reset":register?"register":"login")}>
       <h2>{reset?"Reset password":register?"Create your account":"Welcome back"}</h2>
-      <label>Email<input type="email" name="email" required/></label>
+      <label>Email<input type="email" name="email" autoComplete="username" required/></label>
       {reset&&<label>Single-use recovery code<input name="code" type="password" required autoComplete="off"/></label>}
-      <label>{reset?"New password":"Password"} · 12+ characters<input type="password" name="password" minLength={12} required/></label>
+      <PasswordField label={reset?"New password · 12+ characters":"Password · 12+ characters"}
+        creating={register||reset} busy={busy}/>
       <button disabled={busy}>{reset?"Reset password":register?"Create account":"Sign in"}</button>
       {!reset&&<button type="button" className="light" onClick={()=>setRegister(!register)}>{register?"Use existing account":"Register"}</button>}
       {!register&&<button type="button" className="light" onClick={()=>setReset(!reset)}>{reset?"Back to login":"Forgot password?"}</button>}
@@ -133,20 +167,33 @@ export default function Home(){
         <label>Project<select aria-label="Project" name="project" required>{rows("projects").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Character notes<select name="character"><option value="">None</option>{rows("characters").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Scene notes<textarea name="prompt" required/></label>
-        <label>Add image · {scenes.length}/18
-          <select value="" disabled={scenes.length>=18} onChange={e=>setScenes([...scenes,{id:e.target.value,seconds:4,caption:""}])}>
-            <option value="" disabled>Choose from Library</option>{options}
-          </select>
-        </label>
-        {scenes.map(({id,seconds,caption},i)=><div key={i} className="flex flex-wrap items-center gap-1">
-          <b>{i+1}. {id.slice(0,8)}</b>
-          <label>Seconds<select value={seconds} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,seconds:Number(e.target.value)}:s))}>
-            {Array.from({length:10},(_,n)=><option key={n}>{n+1}</option>)}
-          </select></label>
-          <label>Caption<input value={caption} maxLength={80} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,caption:e.target.value}:s))}/></label>
-          <button type="button" disabled={!i} onClick={()=>setScenes(moveScene(scenes,i,-1))}>Earlier</button>
-          <button type="button" disabled={i===scenes.length-1} onClick={()=>setScenes(moveScene(scenes,i,1))}>Later</button>
-          <button type="button" className="light" onClick={()=>setScenes(scenes.filter((_,j)=>i!==j))}>Remove</button>
+        <label>Add image · {scenes.length}/18</label>
+        <div className="image-picker" role="group" aria-label="Choose scene images from Library">
+          {!images.length&&<p>Upload an image in Library first.</p>}
+          {images.map(a=>{
+            const added=scenes.filter(s=>s.id===a.id).length
+            return <button type="button" key={a.id}
+              className={"image-choice"+(added?" is-selected":"")}
+              aria-pressed={added>0} disabled={scenes.length>=18}
+              onClick={()=>setScenes([...scenes,{id:a.id,seconds:4,caption:""}])}>
+              <img src={"/api/assets/"+a.id+"/preview"} alt={"Preview of image "+a.id.slice(0,8)} loading="lazy"/>
+              <span>Image {a.id.slice(0,8)}</span>
+              <small>{added?("Added "+added+" time"+(added===1?"":"s")):"Click to add scene"}</small>
+            </button>
+          })}
+        </div>
+        {scenes.map(({id,seconds,caption},i)=><div key={i} className="scene-row">
+          <img src={"/api/assets/"+id+"/preview"} alt={"Scene "+(i+1)+" image preview"} loading="lazy"/>
+          <div className="scene-fields">
+            <b>Scene {i+1} · Image {id.slice(0,8)}</b>
+            <label>Seconds<select value={seconds} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,seconds:Number(e.target.value)}:s))}>
+              {Array.from({length:10},(_,n)=><option key={n}>{n+1}</option>)}
+            </select></label>
+            <label>Caption<input value={caption} maxLength={80} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,caption:e.target.value}:s))}/></label>
+            <button type="button" disabled={!i} onClick={()=>setScenes(moveScene(scenes,i,-1))}>Earlier</button>
+            <button type="button" disabled={i===scenes.length-1} onClick={()=>setScenes(moveScene(scenes,i,1))}>Later</button>
+            <button type="button" className="light" onClick={()=>setScenes(scenes.filter((_,j)=>i!==j))}>Remove</button>
+          </div>
         </div>)}
         <p>Total duration · {scenes.reduce((sum,s)=>sum+s.seconds,0)} seconds</p>
         <label>Voice-over<select name="voice"><option value="">None</option>{tracks}</select></label>
@@ -155,11 +202,34 @@ export default function Home(){
         <button disabled={!scenes.length||!rows("projects").length||user.balance<=user.reserved}>Export 720p · 1 credit</button>
       </form></>}
     {page==="Library"&&<><form onSubmit={submit("assets")}><label>JPEG or PNG up to 5 MB, or 16-bit PCM WAV up to 3 minutes and 36 MB<input type="file" accept="image/jpeg,image/png,audio/wav,.wav" name="file" required/></label><button>Upload</button></form>
-      {rows("assets").map(a=><article key={a.id}><a href={"/api/assets/"+a.id}>Download {a.kind} {a.id.slice(0,8)}</a>
-        {a.kind!=="audio"&&<span> · Expires {new Date((a.created+2592000)*1000).toLocaleString()}</span>}</article>)}</>}
+      <p className="library-hint">Images appear as thumbnails. Exported MP4 videos can be played here without downloading.</p>
+      <div className="library-grid">{rows("assets").map(a=>a.kind==="image"?
+        <article key={a.id} className="library-image-card">
+          <a className="library-preview" href={"/api/assets/"+a.id+"/preview"} target="_blank" rel="noopener noreferrer">
+            <img src={"/api/assets/"+a.id+"/preview"} alt={"Uploaded image "+a.id.slice(0,8)} loading="lazy"/>
+          </a>
+          <div><b>Image {a.id.slice(0,8)}</b>
+            <p>Expires {new Date((a.created+2592000)*1000).toLocaleString()}</p>
+            <a href={"/api/assets/"+a.id}>Download image</a>
+          </div>
+        </article>:a.kind==="video"?
+        <article key={a.id} className="library-video-card">
+          <video controls playsInline preload="metadata"
+            src={"/api/assets/"+a.id+"/preview"}
+            aria-label={"Play video "+a.id.slice(0,8)}>
+            Your browser does not support video playback.
+          </video>
+          <div className="library-video-info"><b>Video {a.id.slice(0,8)}</b>
+            <p>Expires {new Date((a.created+2592000)*1000).toLocaleString()}</p>
+            <a href={"/api/assets/"+a.id}>Download video</a>
+          </div>
+        </article>:
+        <article key={a.id}><a href={"/api/assets/"+a.id}>Download audio {a.id.slice(0,8)}</a></article>)}</div></>}
     {page==="Characters"&&<><form onSubmit={submit("characters")}><label>Name<input name="name" required/></label>
       <label>Appearance, clothing, voice and personality<textarea name="bible" required/></label>
-      <label>Portrait<select name="portrait"><option value="">No image</option>{options}</select></label><button>Save character</button></form>
+      <label>Portrait<select name="portrait" value={portrait} onChange={e=>setPortrait(e.target.value)}><option value="">No image</option>{options}</select></label>
+      {portrait&&<div className="portrait-preview"><img src={"/api/assets/"+portrait+"/preview"} alt="Selected character portrait" loading="lazy"/><span>Selected portrait</span></div>}
+      <button>Save character</button></form>
       {rows("characters").map(a=><article key={a.id}><b>{a.name}</b> · {a.bible}</article>)}</>}
     {page==="Wallet"&&<><article>
       <h2>Buy credits</h2>
@@ -178,7 +248,7 @@ export default function Home(){
       <button onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh</button></>}
     {page==="Settings"&&<form onSubmit={submit("recovery")}>
       <h2>Replace recovery code</h2><p>Creating a new code invalidates the old one immediately.</p>
-      <label>Current password<input type="password" name="password" minLength={12} required/></label>
+      <PasswordField label="Current password" busy={busy}/>
       <button>Generate new code</button>
     </form>}
     {page==="Admin"&&user.role==="admin"&&<>

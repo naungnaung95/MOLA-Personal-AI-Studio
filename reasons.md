@@ -101,3 +101,15 @@ The feature branch was absent on GitHub. A complete range covers new imports and
 43. Codespaces can rewrite the preview Origin to localhost. Restrict that case to the configured HTTPS preview hostname on port 8080, a matching Host, same-origin browser fetch metadata and X-Mola. Reject duplicate headers instead of trusting an ambiguous origin. Other deployments retain exact origin matching. No database change is needed.
 
 44. A second proxy rewrite is possible but unconfirmed. Require the configured preview address in a separate client header when Host and Origin both become localhost:8080, retaining same-origin fetch metadata and X-Mola. Show only fixed error labels so testers can distinguish rejected headers, older builds and unknown upstream responses without sharing credentials.
+
+45. Differentiate an initial signed-out session from a rejected login or failed post-login session. Report only endpoint labels, status codes and known rejection reasons. Preserve the password verbatim, avoid account enumeration, and keep all backend checks intact.
+
+46. Reuse one password field with a separate labelled button so people can verify typing without submitting. Switch the existing input type to preserve its value. Mask again on submission and keep recovery codes separate. No authentication or storage changes.
+
+
+## Preview private images in Library and Storyboard
+The previous native select exposed only shortened asset IDs, so customers could not identify a still before choosing it. Use a responsive thumbnail gallery for Library and scene selection, with previews on selected storyboard rows and character portraits. Serve previews through a dedicated authenticated endpoint that retains the existing owner and expiry checks. Local responses use inline JPEG content; remote object redirects override content disposition and MIME type only for the inline preview. Keep the original download route as an attachment. Browser smoke tests upload a disposable image and verify its natural dimensions in Library and Storyboard. No public bucket or unauthenticated media URL is introduced.
+
+
+## Play private MP4 exports directly in Library
+Completed renders are stored as video assets alongside images and audio. A download-only link forces users to save each MP4 before they can identify it. Render the Library video card with a native controls-enabled player and keep a separate download link. Extend the existing authenticated preview route to allow only image/jpeg and video/mp4, preserving ownership and retention checks. Set inline Content-Disposition and the exact media type for both local files and short-lived R2 redirects. The browser can request byte ranges from the file/object response to support seeking. Audio remains download-only. No public media access or upload-policy change.

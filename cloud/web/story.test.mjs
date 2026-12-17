@@ -32,3 +32,14 @@ test("registration errors distinguish backend and upstream responses without ech
   assert.match(await error("<html>denied</html>"),/403\/unidentified/)
   assert.match(await registrationError(new Response(null,{status:502})),/HTTP 502/)
 })
+
+test("identify the sign-in stage without revealing response data",async()=>{
+  const error = (path,status,body="private") => registrationError(new Response(body,{status}),path)
+  assert.match(await error("login",401),/login\/401/)
+  assert.match(await error("me",401),/me\/401/)
+  assert.match(await error("studio",500),/studio\/500/)
+  assert.match(await error("admin",502),/admin\/502/)
+  assert.match(await error("login",403,'{"detail":"Origin rejected","reason":"host"}'),/Sign-in blocked .*403\/host/)
+  assert.match(await error("login",403),/403\/unidentified/)
+  assert.doesNotMatch(await error("login",500),/private/)
+})

@@ -311,18 +311,31 @@ def upload(file: UploadFile,user=USER,db=DB):
     return {"id":store_asset(db,user["id"],"image",clean)}
 
 
-def download(item):
+def download(item, inline=False):
     ttl = retention.remaining(item)
     require(ttl != 0, 410)
     key = item["id"]
+    media_type = {"video":"video/mp4", "image":"image/jpeg"}.get(item["kind"])
     if storage.remote():
-        return RedirectResponse(storage.signed(key, min(90, ttl or 90)))
+        return RedirectResponse(storage.signed(
+            key, min(90, ttl or 90), inline=inline,
+            content_type=media_type if inline else None))
+    if inline:
+        require(media_type is not None, 404)
+        return FileResponse(storage.path(key), media_type=media_type)
     return FileResponse(storage.path(key),filename=key+{"video":".mp4","audio":".wav","image":".jpg"}[item["kind"]])
 
 
 @app.get("/api/assets/{key}")
 def asset(key: UUID,user=USER,db=DB):
     return download(owned(db,"assets",key,user["id"]))
+
+
+@app.get("/api/assets/{key}/preview")
+def asset_preview(key: UUID,user=USER,db=DB):
+    item = owned(db,"assets",key,user["id"])
+    require(item["kind"] in ("image", "video"), 404)
+    return download(item, inline=True)
 
 
 def credit(db,owner,event,delta,held):
