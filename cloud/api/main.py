@@ -219,6 +219,10 @@ def logout(req: Request, response: Response, user=USER, db=DB):
     return {"ok": True}
 
 
+def admin_free(user):
+    return user["role"] == "admin" and os.getenv("MOLA_ADMIN_FREE") == "1"
+
+
 def ai_enabled(user):
     return (user["role"] == "admin" and os.getenv("MOLA_AI_VIDEO") == "1"
             and os.getenv("FAL_CONFIGURED") == "1")
@@ -226,7 +230,7 @@ def ai_enabled(user):
 
 @app.get("/api/me")
 def me(user=USER,db=DB):
-    return {**user,"ai_video":ai_enabled(user),"kie_enabled":user["role"]=="admin" and os.getenv("KIE_ENABLED")=="1" and bool(storage.remote()),**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
+    return {**user,"admin_free":admin_free(user),"ai_video":ai_enabled(user),"kie_enabled":user["role"]=="admin" and os.getenv("KIE_ENABLED")=="1" and bool(storage.remote()),**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
 
 
 def owned(db, table, key, owner):
@@ -499,7 +503,9 @@ def queue(data: Story,user=USER,db=DB):
     payload = data.model_dump_json(exclude=exclude)
     previous = db.one("SELECT id,payload FROM jobs WHERE owner=:o AND key_id=:k",o=owner,k=str(data.key))
     if previous:
-        require(previous["payload"]==payload)
+        original = json.loads(previous["payload"])
+        original.pop("admin_free", None)
+        require(original == json.loads(payload))
         return {"id":previous["id"]}
     owned(db,"projects",data.project,owner)
     if data.character:
@@ -514,7 +520,11 @@ def queue(data: Story,user=USER,db=DB):
     for image in data.images:
         require(owned(db,"assets",image,owner)["kind"]=="image")
     key,prompt = uid(),uid()
-    credit(db,owner,"reserve:"+key,0,1)
+    if admin_free(user):
+        payload = json.dumps({**json.loads(payload), "admin_free": True})
+        audit(db, user, "admin wallet waived", key)
+    else:
+        credit(db,owner,"reserve:"+key,0,1)
     db.run("INSERT INTO prompts VALUES(:i,:o,:p,:c,:b,:n)",i=prompt,o=owner,p=str(data.project),
            c=str(data.character) if data.character else None,b=data.prompt,n=now())
     db.run("""INSERT INTO jobs(id,owner,prompt,key_id,payload,created)
@@ -543,12 +553,13 @@ def generate_wan(data: WanRequest, user=ADMIN, db=DB):
         raise HTTPException(422, "Text-to-video requires audio")
     payload=data.model_dump(mode="json")
     payload["images"]=[payload["image"]] if data.image else []
-    provider,mola=data.cost()
+    mola = 0 if admin_free(user) else data.cost()[1]
     payload["credits"]=mola
     encoded=json.dumps(payload,sort_keys=True)
     previous=db.one("SELECT id,payload FROM jobs WHERE owner=:o AND key_id=:k",o=owner,k=str(data.key))
     if previous:
-        require(previous["payload"]==encoded)
+        original = json.loads(previous["payload"])
+        require("credits" in original and {**original, "credits": mola} == payload)
         return {"id":previous["id"]}
     owned(db,"projects",data.project,owner)
     if data.image:
@@ -556,11 +567,10 @@ def generate_wan(data: WanRequest, user=ADMIN, db=DB):
         require(image["kind"]=="image" and 0<image["size"]<=10_000_000,422)
         require(not db.one("SELECT id FROM payments WHERE proof=:i",i=str(data.image)),403)
     key=uid()
-    credit(db,owner,"reserve:"+key,0,mola)
-    prompt=uid()
-    db.run("INSERT INTO prompts VALUES(:i,:o,:p,NULL,:b,:n)",i=prompt,o=owner,p=str(data.project),b=data.prompt,n=now())
-    db.run("""INSERT INTO jobs(id,owner,prompt,key_id,payload,status,created)
-              VALUES(:i,:o,:p,:k,:v,'kie_queued',:n)""",i=key,o=owner,p=prompt,k=str(data.key),v=encoded,n=now())
-    event(db,key,"kie_queued")
+    if mola:
+        credit(db,owner,"reserve:"+key,0,mola)
+    else:
+        audit(db, user, "admin wallet waived", key)
+    enqueue_wan(db, user, key, encoded, data)
     audit(db,user,"Wan generation requested",key)
     return {"id":key}

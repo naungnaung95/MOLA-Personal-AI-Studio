@@ -703,3 +703,61 @@ class Suite(unittest.TestCase):
             self.assertEqual((hold["status"],hold["estimate"]),("uncertain",50))
         wallet = self.a.get("/api/me").json()
         self.assertEqual((wallet["balance"],wallet["reserved"]),(10,0))
+
+    def test_admin_free_wan(self):
+        from db import uid
+        from unittest.mock import patch
+        from kie_worker import tick
+        project = self.a.post("/api/projects", json={"name":"Wan"}).json()["id"]
+        data = dict(project=project, key=uid(), prompt="Clouds over a lake", audio=True)
+        route = "/api/admin/wan"
+        with patch.dict(os.environ, KIE_ENABLED="1", MOLA_ADMIN_FREE="1"), patch("storage.remote", return_value="bucket"):
+            self.assertFalse(self.a.get("/api/me").json()["admin_free"])
+            self.assertEqual(self.a.post(route, json=data).status_code, 403)
+            with transaction() as d:
+                d.run("UPDATE users SET role='admin' WHERE email='a@example.org'")
+            with patch.dict(os.environ, MOLA_ADMIN_FREE="0"):
+                self.assertEqual(self.a.post(route, json=data).status_code, 409)
+            self.assertTrue(self.a.get("/api/me").json()["admin_free"])
+            job = self.a.post(route, json=data).json()["id"]
+            with patch.dict(os.environ, MOLA_ADMIN_FREE="0"):
+                self.assertEqual(self.a.post(route, json=data).json()["id"], job)
+            with patch("kie.balance", return_value=80), patch("kie.submit", return_value="mock-id") as submit:
+                self.assertTrue(tick())
+                submit.assert_called_once()
+            with transaction() as d:
+                hold = d.one("SELECT estimate,status FROM provider_requests WHERE id=:i", i=job)
+                self.assertEqual(hold, {"estimate":35, "status":"submitted"})
+                d.run("UPDATE jobs SET lease=0 WHERE id=:i", i=job)
+            with patch("kie.poll", return_value=False):
+                self.assertTrue(tick())
+            with transaction() as d:
+                self.assertEqual(d.one("SELECT status FROM jobs WHERE id=:i", i=job)["status"], "failed")
+                self.assertIsNone(d.one("SELECT id FROM wallet_transactions"))
+
+    def test_admin_free_exports(self):
+        from db import uid
+        from main import store_asset
+        from worker import claim, finish
+        from unittest.mock import patch
+        owner = self.a.get("/api/me").json()["id"]
+        project = self.a.post("/api/projects", json={"name":"Test"}).json()["id"]
+        with transaction() as d:
+            image = store_asset(d, owner, "image", b"test")
+        data = dict(project=project, images=[image], seconds=5, prompt="Pan left", key=uid())
+        with patch.dict(os.environ, MOLA_ADMIN_FREE="1", MOLA_AI_VIDEO="1", FAL_CONFIGURED="1"):
+            self.assertEqual(self.a.post("/api/jobs", json=dict(data, admin_free=True)).status_code, 422)
+            self.assertEqual(self.a.post("/api/jobs", json=data).status_code, 409)
+            with transaction() as d:
+                d.run("UPDATE users SET role='admin' WHERE id=:i", i=owner)
+            job = self.a.post("/api/jobs", json=data).json()["id"]
+            with patch.dict(os.environ, MOLA_ADMIN_FREE="0"):
+                self.assertEqual(self.a.post("/api/jobs", json=data).json()["id"], job)
+                finish(claim(), b"video")
+            fal = self.a.post("/api/jobs", json=dict(data, key=uid(), ai_consent=True)).json()["id"]
+            for _ in range(3):
+                finish(claim(), None)
+            with transaction() as d:
+                self.assertEqual(d.one("SELECT status FROM jobs WHERE id=:i", i=job)["status"], "complete")
+                self.assertEqual(d.one("SELECT status FROM jobs WHERE id=:i", i=fal)["status"], "failed")
+                self.assertIsNone(d.one("SELECT id FROM wallet_transactions"))

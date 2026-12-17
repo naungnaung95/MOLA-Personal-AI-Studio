@@ -120,3 +120,7 @@ Allow owners to permanently remove their own visual media without exposing stora
 
 ## Select landscape or portrait export ratio
 The Storyboard export must support both common distribution formats without changing scene timing or billing. Store a validated 16:9 or 9:16 value in each queued job payload. Keep 16:9 as the API and worker fallback so previously queued payloads remain renderable. Use 1280×720 for landscape and 720×1280 for portrait; scale and pad every still to the selected canvas before applying the existing zoom and fade effects. Validate the final MP4 dimensions with FFprobe. Keep the ratio selection inside the export form so it applies to the next render, not to already completed files.
+
+## Admin wallet policy
+
+Persist the waiver on each job so a retry or a later configuration change cannot release a nonexistent hold or skip a previously reserved charge. The server determines eligibility from the current account role. Provider budgets still apply because external generation costs money.

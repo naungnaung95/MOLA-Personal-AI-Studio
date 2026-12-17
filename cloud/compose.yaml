@@ -37,6 +37,7 @@ services:
     environment:
       <<: *common_env
       MOLA_AI_VIDEO: ${MOLA_AI_VIDEO:-0}
+      MOLA_ADMIN_FREE: ${MOLA_ADMIN_FREE:-0}
       FAL_CONFIGURED: ${FAL_KEY:+1}
       KIE_ENABLED: ${KIE_ENABLED:-0}
     healthcheck:

@@ -136,13 +136,17 @@ def finish(row,data):
         if not db.one("SELECT id FROM jobs WHERE id=:i AND attempts=:a AND status='running'"+db.lock,
                       i=key,a=row["attempts"]):
             return
+        # Only the server can set this when the job is queued. Legacy jobs have a hold.
+        waived = json.loads(row["payload"]).get("admin_free") is True
         result = None
         if data:
             result = store_asset(db,owner,"video",data)
-            credit(db,owner,"capture:"+key,-1,-1)
+            if not waived:
+                credit(db,owner,"capture:"+key,-1,-1)
             status = "complete"
         elif row["attempts"]>=3:
-            credit(db,owner,"release:"+key,0,-1)
+            if not waived:
+                credit(db,owner,"release:"+key,0,-1)
             status = "failed"
         else:
             status = "queued"
