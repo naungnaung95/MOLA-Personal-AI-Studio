@@ -171,6 +171,14 @@ fieldset{min-width:0}
 .export-summary b{font-size:.86rem}
 .export-summary small{margin-top:3px;color:#8793a2;font-size:.72rem}
 .export-button{white-space:nowrap}
+.export-progress{display:grid;gap:7px;color:var(--accent-dark);font-size:.84rem;font-weight:600}
+.export-progress div{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.export-progress strong{font-variant-numeric:tabular-nums}
+.export-progress progress{display:block;appearance:none;width:100%;height:8px;border:0;border-radius:8px;overflow:hidden;background:#e4eef0;accent-color:var(--accent)}
+.export-progress progress::-webkit-progress-bar{background:#e4eef0}
+.export-progress progress::-webkit-progress-value{background:var(--accent);border-radius:8px}
+.export-progress progress::-moz-progress-bar{background:var(--accent);border-radius:8px}
+.storyboard-form .export-notice{margin:0;color:#bd202b}
 .button-cost{padding:3px 6px;border-radius:5px;background:rgba(255,255,255,.16);font-size:.7rem}
 .fine-print{margin:12px 0 0}
 .upload-form{display:flex;align-items:center;gap:14px}

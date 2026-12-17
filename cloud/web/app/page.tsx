@@ -4,7 +4,7 @@ import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useId,useState,FormEvent} from "react"
 
 type User = {id:string,email:string,role:string,balance:number,reserved:number}
-type Item = {id:string,name:string,kind:string,status:string,created:number,portrait?:string,
+type Item = {id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
   amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
@@ -96,6 +96,21 @@ export default function Home(){
   const [key,setKey]=useState("")
   const [ready,setReady]=useState(false)
   const rows=(table:string)=>lists[table]||[]
+  const [exportId,setExportId]=useState("")
+  const activeExport=rows("jobs").find(j=>j.status==="queued"||j.status==="running")
+  const tracked=rows("jobs").find(j=>j.id===exportId)
+  const currentExport=tracked && (tracked.status==="running"||tracked.status==="queued")
+    ? tracked : activeExport || (scenes.length ? undefined : tracked)
+  const exporting=!!activeExport
+  const percent=currentExport?.status==="complete"?100:currentExport?.progress??0
+  const exportLabel=currentExport?.status==="failed"?"Export failed. Please try again.":
+    currentExport?.status==="complete"?"Export complete":
+    currentExport?.status==="queued"?"Waiting to export":
+    currentExport?.status==="running"?(percent>=90?"Finishing video…":"Exporting video…"):
+    "Export progress"
+  useEffect(()=>{
+    if(activeExport && currentExport && currentExport.id!==exportId)setExportId(currentExport.id)
+  },[activeExport,currentExport,exportId])
   const images=rows("assets").filter(a=>a.kind==="image")
   const tracks=rows("assets").filter(a=>a.kind==="audio").map(a=>
     <option key={a.id} value={a.id}>WAV {a.id.slice(0,8)}</option>)
@@ -119,14 +134,18 @@ export default function Home(){
   useEffect(()=>{
     if(!user)return
     let live=true
+    let pending=false
     const timer=setInterval(async()=>{
+      if(pending)return
+      pending=true
       try {
         const [me,studio]=await Promise.all([api("me"),api("studio")])
         if(live){setUser(me);setLists(prev=>({...prev,...studio}))}
       } catch(e){if(live)setNote(String(e))}
-    },6000)
+      finally{pending=false}
+    },exporting?1500:6000)
     return ()=>{live=false;clearInterval(timer)}
-  },[user?.email])
+  },[user?.email,exporting,exportId])
   async function act(path:string,data:object={},form?:HTMLFormElement){
     if(busy)return
     setBusy(true)
@@ -142,11 +161,11 @@ export default function Home(){
         return
       }
       if(path==="logout"){location.reload();return}
-      if(path==="jobs"){setKey(crypto.randomUUID());setScenes([])}
+      if(path==="jobs"){setExportId(result.id);setKey(crypto.randomUUID());setScenes([])}
       form?.reset()
       if(path==="characters")setPortrait("")
       await refresh()
-      setNote(path==="jobs"?"Render queued.":"Saved")
+      setNote(path==="jobs"?"":"Saved")
     } catch(e){setNote(String(e))}
     finally{setBusy(false)}
   }
@@ -370,7 +389,11 @@ export default function Home(){
                   <div className="export-summary"><span className="export-summary-icon"><Glyph name="film"/></span><span><b>Ready to export?</b><small>{scenes.length?scenes.length+" scenes · "+scenes.reduce((sum,s)=>sum+s.seconds,0)+" seconds · 720p MP4":"Add at least one image to continue"}</small></span></div>
                   <button className="primary-button export-button" disabled={!scenes.length||!rows("projects").length||user.balance<=user.reserved}><Glyph name="spark"/> Export video <span className="button-cost">1 credit</span></button>
                 </div>
-                <p className="fine-print">Your video uses gentle zoom and fade motion. You can preview and download completed exports in your Library. Photos and videos are automatically removed after 30 days.</p>
+                <div className="export-progress">
+                  <div role="status"><span>{exportLabel}</span><strong>{percent}%</strong></div>
+                  <progress aria-label="Video export progress" max={100} value={percent}/>
+                </div>
+                <p className="fine-print export-notice">Your video uses gentle zoom and fade motion. You can preview and download completed exports in your Library. Photos and videos are automatically removed after 30 days.</p>
               </form>
             </section>
           </div>}

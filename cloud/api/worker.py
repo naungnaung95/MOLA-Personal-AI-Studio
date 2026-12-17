@@ -45,17 +45,27 @@ def soundtrack(root, story):
             "-c:a", "aac", "-b:a", "160k"]
 
 
-def render(story):
+def report_progress(job, percent):
+    with transaction() as db:
+        db.run("""UPDATE jobs SET progress=:p
+                  WHERE id=:i AND attempts=:a AND status='running'""",
+               p=percent, i=job["id"], a=job["attempts"])
+
+
+def render(story, job=None):
     with TemporaryDirectory() as folder:
         root = Path(folder)
         if shutil.disk_usage(root).free < 600_000_000:
             raise OSError("Low disk")
         parts = []
+        lengths = durations(story)
+        total = sum(lengths)
+        encoded = 0
         width, height = frame_size(story)
         for i,key in enumerate(story["images"]):
             photo = root/f"{i}.jpg"
             photo.write_bytes(storage.read(key))
-            frames = durations(story)[i]*24
+            frames = lengths[i]*24
             filters = (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
                        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
                        f"zoompan=z='1+0.05*on/{frames}':x='iw/2-iw/zoom/2':"
@@ -72,6 +82,10 @@ def render(story):
                             "-vf",filters,"-pix_fmt","yuv420p","-c:v","libx264",
                             "-threads","2","-preset","veryfast",f"{i}.mp4"],
                            cwd=root,timeout=60,check=True)
+            # Reserve the last 10% for muxing, validation and storage.
+            encoded += lengths[i]
+            if job:
+                report_progress(job, 90 * encoded // total)
             parts.append(f"file '{i}.mp4'\n")
         (root/"list.txt").write_text("".join(parts))
         subprocess.run(["ffmpeg","-loglevel","error","-nostdin","-f","concat","-safe","1",
@@ -97,7 +111,7 @@ def claim():
             (" FOR UPDATE SKIP LOCKED" if db.lock else ""),n=now())
         if row:
             row["attempts"] += 1
-            db.run("UPDATE jobs SET status='running',attempts=:a,lease=:l WHERE id=:i",
+            db.run("UPDATE jobs SET status='running',progress=0,attempts=:a,lease=:l WHERE id=:i",
                    i=row["id"],a=row["attempts"],l=now()+1500)
             event(db,row["id"],"running")
         return row
@@ -120,7 +134,8 @@ def finish(row,data):
             status = "failed"
         else:
             status = "queued"
-        db.run("UPDATE jobs SET status=:s,result=:r WHERE id=:i",s=status,r=result,i=key)
+        db.run("UPDATE jobs SET status=:s,result=:r,progress=:p WHERE id=:i",
+               s=status, r=result, p=100 if status=="complete" else 0, i=key)
         event(db,key,status)
 
 
@@ -129,7 +144,7 @@ def tick():
     if not job:
         return False
     try:
-        finish(job,render(json.loads(job["payload"])) if job["attempts"]<=3 else None)
+        finish(job,render(json.loads(job["payload"]), job) if job["attempts"]<=3 else None)
     except Exception as exc:
         logging.error(json.dumps({"job":job["id"],"error":type(exc).__name__}))
         finish(job,None)
