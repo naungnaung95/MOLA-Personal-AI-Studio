@@ -113,3 +113,7 @@ The previous native select exposed only shortened asset IDs, so customers could 
 
 ## Play private MP4 exports directly in Library
 Completed renders are stored as video assets alongside images and audio. A download-only link forces users to save each MP4 before they can identify it. Render the Library video card with a native controls-enabled player and keep a separate download link. Extend the existing authenticated preview route to allow only image/jpeg and video/mp4, preserving ownership and retention checks. Set inline Content-Disposition and the exact media type for both local files and short-lived R2 redirects. The browser can request byte ranges from the file/object response to support seeking. Audio remains download-only. No public media access or upload-policy change.
+
+
+## Select landscape or portrait export ratio
+The Storyboard export must support both common distribution formats without changing scene timing or billing. Store a validated 16:9 or 9:16 value in each queued job payload. Keep 16:9 as the API and worker fallback so previously queued payloads remain renderable. Use 1280×720 for landscape and 720×1280 for portrait; scale and pad every still to the selected canvas before applying the existing zoom and fade effects. Validate the final MP4 dimensions with FFprobe. Keep the ratio selection inside the export form so it applies to the next render, not to already completed files.
