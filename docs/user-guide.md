@@ -1,7 +1,7 @@
 # Rehearsal
 Use separate browser profiles for customer and operator. Upload small test images. Note each eight-character prefix. Open Wallet and check the Telegram link for @MOLA_Suppor_t. Customers send their MOLA ID manually. MOLA sends no chat messages. In Admin, search recent accounts by ID or email, verify the customer, then enter a unique fictional transaction reference, whole MMK and a signed credit change. Check the confirmation and refresh Wallet. Corrections use a new reference. Review is limited to older pending submissions. Do not transfer real money during testing.
 
-In Library, uploaded images appear as thumbnails with their short IDs. Use the preview to identify the correct image before adding it to a scene. Audio files remain download links. Character portrait selection shows a preview of the chosen image.
+In Library, uploaded images appear as thumbnails with their short IDs. Use the preview to identify the correct image before adding it to a scene. Completed MP4 exports appear with an embedded video player, including play, pause and seek controls; you can watch them without downloading. Use Download video to save a copy. Audio files remain download links. Character portrait selection shows a preview of the chosen image.
 
 Choose a project, optional saved character, notes and stills. In Storyboard, click an image thumbnail to add it as a scene; the selected scene list also shows each image preview. Add, repeat, remove or move images. Each scene keeps its own caption and 1–10 second duration when moved. Submit once and check History. Download the MP4. Check the wallet for reserve and capture events. The latest 100 entries per category are displayed. Avoid selecting a proof as a scene.
 
