@@ -262,11 +262,21 @@ class Suite(unittest.TestCase):
         return streams[0]["width"], streams[0]["height"]
 
     def test_render(self):
-        from worker import tick
+        from unittest.mock import patch
+        from worker import report_progress, tick
         self.enqueue()
-        self.assertTrue(tick())
+        observed = []
+
+        def record(row, percent):
+            report_progress(row, percent)
+            observed.append(self.a.get("/api/studio").json()["jobs"][0]["progress"])
+
+        with patch("worker.report_progress", side_effect=record):
+            self.assertTrue(tick())
+        self.assertEqual(observed, [45, 90])
         job = self.a.get("/api/studio").json()["jobs"][0]
         self.assertEqual(job["status"],"complete")
+        self.assertEqual(job["progress"], 100)
         video = self.a.get("/api/assets/"+job["result"])
         self.assertEqual(video.content[4:8],b"ftyp")
         self.assertEqual(self.video_dimensions(video.content),(1280,720))

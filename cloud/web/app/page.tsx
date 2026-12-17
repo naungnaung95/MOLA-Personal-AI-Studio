@@ -4,7 +4,7 @@ import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useId,useState,FormEvent} from "react"
 
 type User = {id:string,email:string,role:string,balance:number,reserved:number}
-type Item = {id:string,name:string,kind:string,status:string,created:number,portrait?:string,
+type Item = {id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
   amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
@@ -96,6 +96,21 @@ export default function Home(){
   const [key,setKey]=useState("")
   const [ready,setReady]=useState(false)
   const rows=(table:string)=>lists[table]||[]
+  const [exportId,setExportId]=useState("")
+  const activeExport=rows("jobs").find(j=>j.status==="queued"||j.status==="running")
+  const tracked=rows("jobs").find(j=>j.id===exportId)
+  const currentExport=tracked && (tracked.status==="running"||tracked.status==="queued")
+    ? tracked : activeExport || (scenes.length ? undefined : tracked)
+  const exporting=!!activeExport
+  const percent=currentExport?.status==="complete"?100:currentExport?.progress??0
+  const exportLabel=currentExport?.status==="failed"?"Export failed. Please try again.":
+    currentExport?.status==="complete"?"Export complete":
+    currentExport?.status==="queued"?"Waiting to export":
+    currentExport?.status==="running"?(percent>=90?"Finishing video…":"Exporting video…"):
+    "Export progress"
+  useEffect(()=>{
+    if(activeExport && currentExport && currentExport.id!==exportId)setExportId(currentExport.id)
+  },[activeExport,currentExport,exportId])
   const images=rows("assets").filter(a=>a.kind==="image")
   const tracks=rows("assets").filter(a=>a.kind==="audio").map(a=>
     <option key={a.id} value={a.id}>WAV {a.id.slice(0,8)}</option>)
@@ -119,14 +134,18 @@ export default function Home(){
   useEffect(()=>{
     if(!user)return
     let live=true
+    let pending=false
     const timer=setInterval(async()=>{
+      if(pending)return
+      pending=true
       try {
         const [me,studio]=await Promise.all([api("me"),api("studio")])
         if(live){setUser(me);setLists(prev=>({...prev,...studio}))}
       } catch(e){if(live)setNote(String(e))}
-    },6000)
+      finally{pending=false}
+    },exporting?1500:6000)
     return ()=>{live=false;clearInterval(timer)}
-  },[user?.email])
+  },[user?.email,exporting,exportId])
   async function act(path:string,data:object={},form?:HTMLFormElement){
     if(busy)return
     setBusy(true)
@@ -142,11 +161,11 @@ export default function Home(){
         return
       }
       if(path==="logout"){location.reload();return}
-      if(path==="jobs"){setKey(crypto.randomUUID());setScenes([])}
+      if(path==="jobs"){setExportId(result.id);setKey(crypto.randomUUID());setScenes([])}
       form?.reset()
       if(path==="characters")setPortrait("")
       await refresh()
-      setNote(path==="jobs"?"Render queued.":"Saved")
+      setNote(path==="jobs"?"":"Saved")
     } catch(e){setNote(String(e))}
     finally{setBusy(false)}
   }
@@ -370,48 +389,58 @@ export default function Home(){
                   <div className="export-summary"><span className="export-summary-icon"><Glyph name="film"/></span><span><b>Ready to export?</b><small>{scenes.length?scenes.length+" scenes · "+scenes.reduce((sum,s)=>sum+s.seconds,0)+" seconds · 720p MP4":"Add at least one image to continue"}</small></span></div>
                   <button className="primary-button export-button" disabled={!scenes.length||!rows("projects").length||user.balance<=user.reserved}><Glyph name="spark"/> Export video <span className="button-cost">1 credit</span></button>
                 </div>
-                <p className="fine-print">Your video uses gentle zoom and fade motion. You can preview and download completed exports in your Library. Photos and videos are automatically removed after 30 days.</p>
+                <div className="export-progress">
+                  <div role="status"><span>{exportLabel}</span><strong>{percent}%</strong></div>
+                  <progress aria-label="Video export progress" max={100} value={percent}/>
+                </div>
+                <p className="fine-print export-notice">Your video uses gentle zoom and fade motion. You can preview and download completed exports in your Library. Photos and videos are automatically removed after 30 days.</p>
               </form>
             </section>
           </div>}
 
-          {page==="Library"&&<div className="page-stack">
-            <section className="content-card upload-card">
-              <div className="section-heading">
-                <span className="step-number"><Glyph name="upload"/></span>
-                <div><h2>Upload to your Library</h2><p>Add images for your storyboards or audio for your films.</p></div>
-              </div>
+          {page==="Library"&&<div className="page-stack media-library-layout">
+            <header className="media-page-heading">
+              <div><span className="eyebrow">YOUR WORKSPACE</span><h1>Media Studio</h1><p>Your finished videos and source files, organized in one place.</p></div>
+              <span className="count-pill">{rows("assets").length} {rows("assets").length===1?"item":"items"}</span>
+            </header>
+            <section className="content-card media-library-panel output-panel">
+              <div className="library-heading-row"><div><h2>Video Exports</h2><p>Finished videos ready to preview and download.</p></div><span className="count-pill">{rows("assets").filter(a=>a.kind==="video").length} videos</span></div>
+              {!rows("assets").some(a=>a.kind==="video")?<div className="empty-state media-empty"><span className="empty-icon"><Glyph name="film"/></span><h3>No finished videos yet</h3><p>Your exported videos will appear here when rendering is complete.</p><button className="text-action" onClick={()=>setPage("Studio")}>Create a video <Glyph name="arrow"/></button></div>:
+                <div className="library-grid">{rows("assets").filter(a=>a.kind==="video").map(a=>
+                  <article key={a.id} className="library-video-card media-card">
+                    <div className="video-preview"><video controls playsInline preload="metadata" src={"/api/assets/"+a.id+"/preview"} aria-label={"Play video "+a.id.slice(0,8)}>Your browser does not support video playback.</video></div>
+                    <div className="media-card-info"><div className="media-title"><b>Video {a.id.slice(0,8)}</b><span className="media-type video-type">VIDEO</span></div>
+                      <p>Expires {new Date((a.created+2592000)*1000).toLocaleDateString()}</p>
+                      <div className="media-actions"><a href={"/api/assets/"+a.id}><Glyph name="download"/> Download</a>
+                        <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"video")}><Glyph name="trash"/> Delete video</button></div>
+                    </div>
+                  </article>)}</div>}
+            </section>
+
+            <section className="content-card media-library-panel import-panel">
+              <div className="library-heading-row"><div><h2>Media Library</h2><p>Photos and audio you can reuse in any storyboard.</p></div><span className="count-pill">{rows("assets").filter(a=>a.kind==="image"||a.kind==="audio").length} items</span></div>
               <form className="upload-form" onSubmit={submit("assets")}>
                 <div className="upload-dropzone">
                   <span className="upload-icon"><Glyph name="upload"/></span>
-                  <div><b>Choose a file from your device</b><small>JPG, PNG or WAV · Images up to 5 MB · WAV up to 36 MB</small></div>
-                  <input type="file" accept="image/jpeg,image/png,audio/wav,.wav" name="file" required/>
+                  <div><b>Add photos or audio</b><small>Choose files from your device · JPG/PNG up to 5 MB · WAV up to 36 MB</small></div>
+                  <input type="file" accept="image/jpeg,image/png,audio/wav,.wav" name="file" aria-label="Choose photos or audio" required/>
                 </div>
-                <button className="primary-button" aria-label="Upload"><Glyph name="upload"/> Upload</button>
+                <button className="primary-button" aria-label="Upload media"><Glyph name="upload"/> Upload media</button>
               </form>
+              {!rows("assets").some(a=>a.kind==="image"||a.kind==="audio")?<div className="empty-state media-empty"><span className="empty-icon"><Glyph name="library"/></span><h3>Your import library is empty</h3><p>Upload photos or audio files to use them in your projects.</p></div>:
+                <div className="library-grid">{rows("assets").filter(a=>a.kind==="image"||a.kind==="audio").map(a=>a.kind==="image"?
+                  <article key={a.id} className="library-image-card media-card">
+                    <a className="library-preview" href={"/api/assets/"+a.id+"/preview"} target="_blank" rel="noopener noreferrer">
+                      <img src={"/api/assets/"+a.id+"/preview"} alt={"Uploaded image "+a.id.slice(0,8)} loading="lazy"/>
+                    </a>
+                    <div className="media-card-info"><div className="media-title"><b>Image {a.id.slice(0,8)}</b><span className="media-type">PHOTO</span></div>
+                      <p>Expires {new Date((a.created+2592000)*1000).toLocaleDateString()}</p>
+                      <div className="media-actions"><a href={"/api/assets/"+a.id}><Glyph name="download"/> Download</a>
+                        <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"image")}><Glyph name="trash"/> Delete photo</button></div>
+                    </div>
+                  </article>:
+                  <article key={a.id} className="media-card audio-card"><span className="upload-icon"><Glyph name="film"/></span><div><b>Audio {a.id.slice(0,8)}</b><a href={"/api/assets/"+a.id}>Download audio</a></div></article>)}</div>}
             </section>
-            <div className="library-heading-row"><div><h2>Your media</h2><p>All your uploaded files and finished videos in one place.</p></div><span className="count-pill">{rows("assets").length} items</span></div>
-            {!rows("assets").length?<div className="empty-state"><span className="empty-icon"><Glyph name="library"/></span><h3>Your Library is waiting</h3><p>Upload your first image or audio file to begin creating.</p></div>:
-              <div className="library-grid">{rows("assets").map(a=>a.kind==="image"?
-                <article key={a.id} className="library-image-card media-card">
-                  <a className="library-preview" href={"/api/assets/"+a.id+"/preview"} target="_blank" rel="noopener noreferrer">
-                    <img src={"/api/assets/"+a.id+"/preview"} alt={"Uploaded image "+a.id.slice(0,8)} loading="lazy"/>
-                  </a>
-                  <div className="media-card-info"><div className="media-title"><b>Image {a.id.slice(0,8)}</b><span className="media-type">PHOTO</span></div>
-                    <p>Expires {new Date((a.created+2592000)*1000).toLocaleDateString()}</p>
-                    <div className="media-actions"><a href={"/api/assets/"+a.id}><Glyph name="download"/> Download</a>
-                      <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"image")}><Glyph name="trash"/> Delete photo</button></div>
-                  </div>
-                </article>:a.kind==="video"?
-                <article key={a.id} className="library-video-card media-card">
-                  <div className="video-preview"><video controls playsInline preload="metadata" src={"/api/assets/"+a.id+"/preview"} aria-label={"Play video "+a.id.slice(0,8)}>Your browser does not support video playback.</video></div>
-                  <div className="media-card-info"><div className="media-title"><b>Video {a.id.slice(0,8)}</b><span className="media-type video-type">VIDEO</span></div>
-                    <p>Expires {new Date((a.created+2592000)*1000).toLocaleDateString()}</p>
-                    <div className="media-actions"><a href={"/api/assets/"+a.id}><Glyph name="download"/> Download</a>
-                      <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"video")}><Glyph name="trash"/> Delete video</button></div>
-                  </div>
-                </article>:
-                <article key={a.id} className="media-card audio-card"><span className="upload-icon"><Glyph name="film"/></span><div><b>Audio {a.id.slice(0,8)}</b><a href={"/api/assets/"+a.id}>Download audio</a></div></article>)}</div>}
             <p className="retention-note"><Glyph name="clock"/> Photos and videos expire 30 days after upload or export. Audio files are kept.</p>
           </div>}
 
