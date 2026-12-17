@@ -196,7 +196,7 @@ fieldset{min-width:0}
 .media-page-heading{display:flex;grid-column:1/-1;align-items:center;justify-content:space-between;gap:16px;padding:2px 2px 0}
 .media-page-heading h1{margin-top:4px;font-size:1.85rem}
 .media-page-heading p{margin:.35rem 0 0;font-size:.86rem}
-.media-library-layout{grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);align-items:start}
+.media-library-layout{grid-template-columns:minmax(0,1fr);align-items:start}
 .media-library-panel{display:grid;align-content:start;gap:17px;min-width:0;padding:22px}
 .media-library-panel .library-heading-row{margin:0}
 .media-library-panel .library-heading-row h2{font-size:1.12rem}

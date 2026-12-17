@@ -82,10 +82,8 @@ def smoke():
                 assert file_box["width"] > 180
                 assert file_box["x"] >= zone_box["x"]
                 assert file_box["x"] + file_box["width"] <= zone_box["x"] + zone_box["width"] + 1
-                if width > 900:
-                    assert output_box["x"] + output_box["width"] <= import_box["x"] + 1
-                else:
-                    assert output_box["y"] + output_box["height"] <= import_box["y"] + 1
+                assert abs(output_box["x"] - import_box["x"]) <= 1
+                assert output_box["y"] + output_box["height"] <= import_box["y"] + 1
             page.set_viewport_size({"width": 1280, "height": 800})
             page.get_by_role("button", name="Studio", exact=True).click()
             ratio = page.locator('select[name="frame_ratio"]')
