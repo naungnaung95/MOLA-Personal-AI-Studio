@@ -60,6 +60,7 @@ export default function Home(){
   const [note,setNote]=useState("")
   const [busy,setBusy]=useState(false)
   const [scenes,setScenes]=useState<{id:string,seconds:number,caption:string}[]>([])
+  const [portrait,setPortrait]=useState("")
   const [key,setKey]=useState("")
   const [ready,setReady]=useState(false)
   const rows=(table:string)=>lists[table]||[]
@@ -111,6 +112,7 @@ export default function Home(){
       if(path==="logout"){location.reload();return}
       if(path==="jobs"){setKey(crypto.randomUUID());setScenes([])}
       form?.reset()
+      if(path==="characters")setPortrait("")
       await refresh()
       setNote(path==="jobs"?"Render queued.":"Saved")
     } catch(e){setNote(String(e))}
@@ -165,20 +167,33 @@ export default function Home(){
         <label>Project<select aria-label="Project" name="project" required>{rows("projects").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Character notes<select name="character"><option value="">None</option>{rows("characters").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Scene notes<textarea name="prompt" required/></label>
-        <label>Add image · {scenes.length}/18
-          <select value="" disabled={scenes.length>=18} onChange={e=>setScenes([...scenes,{id:e.target.value,seconds:4,caption:""}])}>
-            <option value="" disabled>Choose from Library</option>{options}
-          </select>
-        </label>
-        {scenes.map(({id,seconds,caption},i)=><div key={i} className="flex flex-wrap items-center gap-1">
-          <b>{i+1}. {id.slice(0,8)}</b>
-          <label>Seconds<select value={seconds} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,seconds:Number(e.target.value)}:s))}>
-            {Array.from({length:10},(_,n)=><option key={n}>{n+1}</option>)}
-          </select></label>
-          <label>Caption<input value={caption} maxLength={80} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,caption:e.target.value}:s))}/></label>
-          <button type="button" disabled={!i} onClick={()=>setScenes(moveScene(scenes,i,-1))}>Earlier</button>
-          <button type="button" disabled={i===scenes.length-1} onClick={()=>setScenes(moveScene(scenes,i,1))}>Later</button>
-          <button type="button" className="light" onClick={()=>setScenes(scenes.filter((_,j)=>i!==j))}>Remove</button>
+        <label>Add image · {scenes.length}/18</label>
+        <div className="image-picker" role="group" aria-label="Choose scene images from Library">
+          {!images.length&&<p>Upload an image in Library first.</p>}
+          {images.map(a=>{
+            const added=scenes.filter(s=>s.id===a.id).length
+            return <button type="button" key={a.id}
+              className={"image-choice"+(added?" is-selected":"")}
+              aria-pressed={added>0} disabled={scenes.length>=18}
+              onClick={()=>setScenes([...scenes,{id:a.id,seconds:4,caption:""}])}>
+              <img src={"/api/assets/"+a.id+"/preview"} alt={"Preview of image "+a.id.slice(0,8)} loading="lazy"/>
+              <span>Image {a.id.slice(0,8)}</span>
+              <small>{added?("Added "+added+" time"+(added===1?"":"s")):"Click to add scene"}</small>
+            </button>
+          })}
+        </div>
+        {scenes.map(({id,seconds,caption},i)=><div key={i} className="scene-row">
+          <img src={"/api/assets/"+id+"/preview"} alt={"Scene "+(i+1)+" image preview"} loading="lazy"/>
+          <div className="scene-fields">
+            <b>Scene {i+1} · Image {id.slice(0,8)}</b>
+            <label>Seconds<select value={seconds} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,seconds:Number(e.target.value)}:s))}>
+              {Array.from({length:10},(_,n)=><option key={n}>{n+1}</option>)}
+            </select></label>
+            <label>Caption<input value={caption} maxLength={80} onChange={e=>setScenes(scenes.map((s,j)=>j===i?{...s,caption:e.target.value}:s))}/></label>
+            <button type="button" disabled={!i} onClick={()=>setScenes(moveScene(scenes,i,-1))}>Earlier</button>
+            <button type="button" disabled={i===scenes.length-1} onClick={()=>setScenes(moveScene(scenes,i,1))}>Later</button>
+            <button type="button" className="light" onClick={()=>setScenes(scenes.filter((_,j)=>i!==j))}>Remove</button>
+          </div>
         </div>)}
         <p>Total duration · {scenes.reduce((sum,s)=>sum+s.seconds,0)} seconds</p>
         <label>Voice-over<select name="voice"><option value="">None</option>{tracks}</select></label>
@@ -187,11 +202,23 @@ export default function Home(){
         <button disabled={!scenes.length||!rows("projects").length||user.balance<=user.reserved}>Export 720p · 1 credit</button>
       </form></>}
     {page==="Library"&&<><form onSubmit={submit("assets")}><label>JPEG or PNG up to 5 MB, or 16-bit PCM WAV up to 3 minutes and 36 MB<input type="file" accept="image/jpeg,image/png,audio/wav,.wav" name="file" required/></label><button>Upload</button></form>
-      {rows("assets").map(a=><article key={a.id}><a href={"/api/assets/"+a.id}>Download {a.kind} {a.id.slice(0,8)}</a>
-        {a.kind!=="audio"&&<span> · Expires {new Date((a.created+2592000)*1000).toLocaleString()}</span>}</article>)}</>}
+      <div className="library-grid">{rows("assets").map(a=>a.kind==="image"?
+        <article key={a.id} className="library-image-card">
+          <a className="library-preview" href={"/api/assets/"+a.id+"/preview"} target="_blank" rel="noopener noreferrer">
+            <img src={"/api/assets/"+a.id+"/preview"} alt={"Uploaded image "+a.id.slice(0,8)} loading="lazy"/>
+          </a>
+          <div><b>Image {a.id.slice(0,8)}</b>
+            <p>Expires {new Date((a.created+2592000)*1000).toLocaleString()}</p>
+            <a href={"/api/assets/"+a.id}>Download image</a>
+          </div>
+        </article>:
+        <article key={a.id}><a href={"/api/assets/"+a.id}>Download {a.kind} {a.id.slice(0,8)}</a>
+          {a.kind!=="audio"&&<span> · Expires {new Date((a.created+2592000)*1000).toLocaleString()}</span>}</article>)}</div></>}
     {page==="Characters"&&<><form onSubmit={submit("characters")}><label>Name<input name="name" required/></label>
       <label>Appearance, clothing, voice and personality<textarea name="bible" required/></label>
-      <label>Portrait<select name="portrait"><option value="">No image</option>{options}</select></label><button>Save character</button></form>
+      <label>Portrait<select name="portrait" value={portrait} onChange={e=>setPortrait(e.target.value)}><option value="">No image</option>{options}</select></label>
+      {portrait&&<div className="portrait-preview"><img src={"/api/assets/"+portrait+"/preview"} alt="Selected character portrait" loading="lazy"/><span>Selected portrait</span></div>}
+      <button>Save character</button></form>
       {rows("characters").map(a=><article key={a.id}><b>{a.name}</b> · {a.bible}</article>)}</>}
     {page==="Wallet"&&<><article>
       <h2>Buy credits</h2>
