@@ -398,12 +398,23 @@ export default function Home(){
             </section>
           </div>}
 
-          {page==="Library"&&<div className="page-stack">
-            <section className="content-card upload-card">
-              <div className="section-heading">
-                <span className="step-number"><Glyph name="upload"/></span>
-                <div><h2>Upload to your Library</h2><p>Add images for your storyboards or audio for your films.</p></div>
-              </div>
+          {page==="Library"&&<div className="page-stack media-library-layout">
+            <section className="content-card media-library-panel output-panel">
+              <div className="library-heading-row"><div><h2>Output</h2><p>Finished videos exported from your projects.</p></div><span className="count-pill">{rows("assets").filter(a=>a.kind==="video").length} videos</span></div>
+              {!rows("assets").some(a=>a.kind==="video")?<div className="empty-state media-empty"><span className="empty-icon"><Glyph name="film"/></span><h3>No finished videos yet</h3><p>Your exported videos will appear here when rendering is complete.</p><button className="text-action" onClick={()=>setPage("Studio")}>Create a video <Glyph name="arrow"/></button></div>:
+                <div className="library-grid">{rows("assets").filter(a=>a.kind==="video").map(a=>
+                  <article key={a.id} className="library-video-card media-card">
+                    <div className="video-preview"><video controls playsInline preload="metadata" src={"/api/assets/"+a.id+"/preview"} aria-label={"Play video "+a.id.slice(0,8)}>Your browser does not support video playback.</video></div>
+                    <div className="media-card-info"><div className="media-title"><b>Video {a.id.slice(0,8)}</b><span className="media-type video-type">VIDEO</span></div>
+                      <p>Expires {new Date((a.created+2592000)*1000).toLocaleDateString()}</p>
+                      <div className="media-actions"><a href={"/api/assets/"+a.id}><Glyph name="download"/> Download</a>
+                        <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"video")}><Glyph name="trash"/> Delete video</button></div>
+                    </div>
+                  </article>)}</div>}
+            </section>
+
+            <section className="content-card media-library-panel import-panel">
+              <div className="library-heading-row"><div><h2>Import Library</h2><p>Photos and audio files ready for your storyboards.</p></div><span className="count-pill">{rows("assets").filter(a=>a.kind==="image"||a.kind==="audio").length} items</span></div>
               <form className="upload-form" onSubmit={submit("assets")}>
                 <div className="upload-dropzone">
                   <span className="upload-icon"><Glyph name="upload"/></span>
@@ -412,29 +423,20 @@ export default function Home(){
                 </div>
                 <button className="primary-button" aria-label="Upload"><Glyph name="upload"/> Upload</button>
               </form>
+              {!rows("assets").some(a=>a.kind==="image"||a.kind==="audio")?<div className="empty-state media-empty"><span className="empty-icon"><Glyph name="library"/></span><h3>Your import library is empty</h3><p>Upload photos or audio files to use them in your projects.</p></div>:
+                <div className="library-grid">{rows("assets").filter(a=>a.kind==="image"||a.kind==="audio").map(a=>a.kind==="image"?
+                  <article key={a.id} className="library-image-card media-card">
+                    <a className="library-preview" href={"/api/assets/"+a.id+"/preview"} target="_blank" rel="noopener noreferrer">
+                      <img src={"/api/assets/"+a.id+"/preview"} alt={"Uploaded image "+a.id.slice(0,8)} loading="lazy"/>
+                    </a>
+                    <div className="media-card-info"><div className="media-title"><b>Image {a.id.slice(0,8)}</b><span className="media-type">PHOTO</span></div>
+                      <p>Expires {new Date((a.created+2592000)*1000).toLocaleDateString()}</p>
+                      <div className="media-actions"><a href={"/api/assets/"+a.id}><Glyph name="download"/> Download</a>
+                        <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"image")}><Glyph name="trash"/> Delete photo</button></div>
+                    </div>
+                  </article>:
+                  <article key={a.id} className="media-card audio-card"><span className="upload-icon"><Glyph name="film"/></span><div><b>Audio {a.id.slice(0,8)}</b><a href={"/api/assets/"+a.id}>Download audio</a></div></article>)}</div>}
             </section>
-            <div className="library-heading-row"><div><h2>Your media</h2><p>All your uploaded files and finished videos in one place.</p></div><span className="count-pill">{rows("assets").length} items</span></div>
-            {!rows("assets").length?<div className="empty-state"><span className="empty-icon"><Glyph name="library"/></span><h3>Your Library is waiting</h3><p>Upload your first image or audio file to begin creating.</p></div>:
-              <div className="library-grid">{rows("assets").map(a=>a.kind==="image"?
-                <article key={a.id} className="library-image-card media-card">
-                  <a className="library-preview" href={"/api/assets/"+a.id+"/preview"} target="_blank" rel="noopener noreferrer">
-                    <img src={"/api/assets/"+a.id+"/preview"} alt={"Uploaded image "+a.id.slice(0,8)} loading="lazy"/>
-                  </a>
-                  <div className="media-card-info"><div className="media-title"><b>Image {a.id.slice(0,8)}</b><span className="media-type">PHOTO</span></div>
-                    <p>Expires {new Date((a.created+2592000)*1000).toLocaleDateString()}</p>
-                    <div className="media-actions"><a href={"/api/assets/"+a.id}><Glyph name="download"/> Download</a>
-                      <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"image")}><Glyph name="trash"/> Delete photo</button></div>
-                  </div>
-                </article>:a.kind==="video"?
-                <article key={a.id} className="library-video-card media-card">
-                  <div className="video-preview"><video controls playsInline preload="metadata" src={"/api/assets/"+a.id+"/preview"} aria-label={"Play video "+a.id.slice(0,8)}>Your browser does not support video playback.</video></div>
-                  <div className="media-card-info"><div className="media-title"><b>Video {a.id.slice(0,8)}</b><span className="media-type video-type">VIDEO</span></div>
-                    <p>Expires {new Date((a.created+2592000)*1000).toLocaleDateString()}</p>
-                    <div className="media-actions"><a href={"/api/assets/"+a.id}><Glyph name="download"/> Download</a>
-                      <button type="button" className="delete-asset" disabled={busy} onClick={()=>void removeAsset(a.id,"video")}><Glyph name="trash"/> Delete video</button></div>
-                  </div>
-                </article>:
-                <article key={a.id} className="media-card audio-card"><span className="upload-icon"><Glyph name="film"/></span><div><b>Audio {a.id.slice(0,8)}</b><a href={"/api/assets/"+a.id}>Download audio</a></div></article>)}</div>}
             <p className="retention-note"><Glyph name="clock"/> Photos and videos expire 30 days after upload or export. Audio files are kept.</p>
           </div>}
 

@@ -61,6 +61,22 @@ def smoke():
             thumbnail = page.locator(".library-image-card img")
             expect(thumbnail).to_be_visible()
             expect(thumbnail).to_have_js_property("naturalWidth", 32)
+            output_panel = page.locator(".output-panel")
+            import_panel = page.locator(".import-panel")
+            expect(output_panel).to_be_visible()
+            expect(import_panel).to_be_visible()
+            expect(output_panel.locator(".library-video-card")).to_have_count(0)
+            expect(output_panel.locator(".empty-state")).to_contain_text("No finished videos yet")
+            expect(import_panel.locator(".library-image-card")).to_have_count(1)
+            for width in (1280, 375):
+                page.set_viewport_size({"width": width, "height": 900})
+                output_box = output_panel.bounding_box()
+                import_box = import_panel.bounding_box()
+                if width > 900:
+                    assert output_box["x"] + output_box["width"] <= import_box["x"] + 1
+                else:
+                    assert output_box["y"] + output_box["height"] <= import_box["y"] + 1
+            page.set_viewport_size({"width": 1280, "height": 800})
             page.get_by_role("button", name="Studio", exact=True).click()
             ratio = page.locator('select[name="frame_ratio"]')
             expect(ratio).to_have_value("16:9")
