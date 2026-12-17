@@ -339,7 +339,7 @@ fieldset{min-width:0}
   .scene-actions button{font-size:.72rem;padding:.4rem .5rem}
   .export-footer{align-items:stretch;flex-direction:column}
   .export-button{width:100%}
-  .library-grid{grid-template-columns:1fr}
+  .library-grid,.media-library-panel .library-grid{grid-template-columns:1fr}
   .history-card{align-items:flex-start;flex-wrap:wrap}
   .download-button{margin-left:55px}
   .login-screen,.recovery-screen{padding:22px}
