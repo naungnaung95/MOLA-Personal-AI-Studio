@@ -49,6 +49,26 @@ services:
   render_worker:
     <<: *app
     command: ["python","worker.py"]
+  backup:
+    profiles: ["backups"]
+    build: ./backup
+    environment:
+      PGHOST: postgres
+      PGUSER: mola
+      PGDATABASE: mola
+      PGPASSWORD: ${POSTGRES_PASSWORD:?required}
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      BACKUP_KEY_HEX: ${BACKUP_KEY_HEX:-}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "backup.py", "health"]
+      interval: 60s
+      start_period: 5m
   frontend:
     build: ./web
     restart: unless-stopped
