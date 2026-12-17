@@ -28,6 +28,12 @@ export default function Home(){
   const [note,setNote]=useState("")
   const [busy,setBusy]=useState(false)
   const [scenes,setScenes]=useState<{id:string,seconds:number,caption:string}[]>([])
+  const [aiImage,setAiImage]=useState("")
+  const [aiPrompt,setAiPrompt]=useState("")
+  const [aiResolution,setAiResolution]=useState<"720p"|"1080p">("720p")
+  const [aiDuration,setAiDuration]=useState<5|10|15>(5)
+  const aiCredits=(aiResolution==="720p"?4:6)*(aiDuration/5)
+
   const [key,setKey]=useState("")
   const [ready,setReady]=useState(false)
   const rows=(table:string)=>lists[table]||[]
@@ -125,6 +131,45 @@ export default function Home(){
     {page==="Studio"&&<>
       <p>1. Create a project. 2. Upload stills in Library. 3. Add and arrange your scenes.</p>
       <form onSubmit={submit("projects")}><label>Project name<input name="name" required/></label><button>Create project</button></form>
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div><p className="text-xs font-semibold uppercase tracking-wider text-slate-500">AI video · Wan 2.6 I2V Flash</p>
+            <h2 className="text-xl font-semibold">Image + Prompt to Video</h2>
+            <p className="text-sm text-slate-500">Animate one image with your prompt and automatically generated audio.</p></div>
+          <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">Provider integration pending</span>
+        </div>
+        <label>Source image
+          <select value={aiImage} onChange={e=>setAiImage(e.target.value)}>
+            <option value="">Choose an image from Library</option>{options}
+          </select>
+        </label>
+        <label>Describe the movement, camera and sound
+          <textarea value={aiPrompt} onChange={e=>setAiPrompt(e.target.value)} maxLength={1500}
+            placeholder="Example: The subject slowly turns toward the camera. Hair moves gently in the wind, with soft ambient music and natural outdoor sounds."/>
+        </label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label>Resolution
+            <select value={aiResolution} onChange={e=>setAiResolution(e.target.value as "720p"|"1080p")}>
+              <option value="720p">720p · Standard</option>
+              <option value="1080p">1080p · High quality</option>
+            </select>
+          </label>
+          <label>Duration
+            <select value={String(aiDuration)} onChange={e=>setAiDuration(Number(e.target.value) as 5|10|15)}>
+              <option value="5">5 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option>
+            </select>
+          </label>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-4">
+          <div><p className="text-sm font-medium">AI-generated audio · Enabled</p>
+            <p className="text-xs text-slate-500">Audio is generated with the video.</p></div>
+          <div className="text-right"><p className="text-xs text-slate-500">Estimated customer price</p>
+            <p className="text-xl font-semibold">{aiCredits} credits · ${(aiCredits*0.10).toFixed(2)}</p>
+            <p className="text-xs text-slate-500">Proposed pilot pricing</p></div>
+        </div>
+        <button type="button" disabled className="w-full">AI generation will be enabled after provider testing</button>
+        <p className="text-xs text-slate-500">The estimate uses 4 credits per 5 seconds at 720p and 6 credits per 5 seconds at 1080p. No credits are charged by this preview.</p>
+      </section>
       <form onSubmit={submit("jobs")}><h2>Storyboard export</h2>
         <label>Project<select aria-label="Project" name="project" required>{rows("projects").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label>Character notes<select name="character"><option value="">None</option>{rows("characters").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
