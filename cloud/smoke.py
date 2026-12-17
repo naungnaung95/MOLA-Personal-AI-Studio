@@ -64,6 +64,18 @@ def smoke():
             page.get_by_role("button", name="Studio", exact=True).click()
             ratio = page.locator('select[name="frame_ratio"]')
             expect(ratio).to_have_value("16:9")
+            bar = page.get_by_role("progressbar", name="Video export progress")
+            notice = page.locator(".export-notice")
+            for width in (1280, 375):
+                page.set_viewport_size({"width": width, "height": 800})
+                expect(bar).to_be_visible()
+                expect(bar).to_have_js_property("value", 0)
+                expect(notice).to_have_css("color", "rgb(189, 32, 43)")
+                export = page.locator(".export-button").bounding_box()
+                line = bar.bounding_box()
+                assert export["y"] + export["height"] <= line["y"]
+                assert line["y"] + line["height"] <= notice.bounding_box()["y"]
+            page.set_viewport_size({"width": 1280, "height": 800})
             ratio.select_option("9:16")
             expect(ratio).to_have_value("9:16")
             choice = page.locator(".image-choice")
