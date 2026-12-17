@@ -442,6 +442,7 @@ class Story(Input):
     images: list[UUID] = Field(min_length=1,max_length=18)
     seconds: int = Field(ge=1,le=10)
     durations: list[int] | None = Field(default=None, max_length=18)
+    frame_ratio: str = Field(default="16:9", pattern=r"^(16:9|9:16)$")
     key: UUID
 
 
