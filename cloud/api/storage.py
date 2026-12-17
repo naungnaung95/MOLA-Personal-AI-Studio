@@ -48,11 +48,11 @@ def read(key):
     return path(key).read_bytes()
 
 
-def signed(key, ttl=90, inline=False):
+def signed(key, ttl=90, inline=False, content_type=None):
     params = {"Bucket":remote(), "Key":key,
               "ResponseContentDisposition":"inline" if inline else "attachment"}
-    if inline:
-        params["ResponseContentType"] = "image/jpeg"
+    if inline and content_type:
+        params["ResponseContentType"] = content_type
     return client().generate_presigned_url("get_object",Params=params,ExpiresIn=ttl)
 
 
