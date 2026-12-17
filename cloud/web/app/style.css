@@ -26,3 +26,23 @@ p,header{color:#45647c;margin:.65rem 0}
 .password-toggle{position:absolute;top:50%;right:2px;transform:translateY(-50%);display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;background:transparent;color:#154b70}
 .password-toggle:hover{background:#edf7ff;color:#005a8b}
 .password-toggle:focus-visible{outline:2px solid #006fac;outline-offset:-3px}
+
+
+.image-picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:.75rem;margin:.4rem 0 1.2rem}
+.image-choice{display:flex;flex-direction:column;align-items:stretch;gap:.35rem;min-width:0;margin:0;padding:.55rem;background:#f4faff;color:#154b70;border:1px solid #c9e1ef;text-align:left}
+.image-choice img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#e8f1f6;border-radius:8px}
+.image-choice span{font-weight:650;overflow-wrap:anywhere}
+.image-choice small{font-size:.78rem;line-height:1.35;opacity:.82}
+.image-choice.is-selected{border:2px solid #0077ad;background:#eaf7ff}
+.scene-row{display:grid;grid-template-columns:minmax(92px,140px) minmax(0,1fr);align-items:start;gap:.9rem;border:1px solid #d6ecfa;border-radius:14px;padding:.8rem;margin:1rem 0;background:#fafdff}
+.scene-row>img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#e8f1f6;border-radius:9px}
+.scene-fields{min-width:0}
+.scene-fields label{display:block}
+.library-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.75rem}
+.library-image-card{display:flex;align-items:center;gap:.8rem;min-width:0;margin:0;padding:.8rem}
+.library-preview{display:block;flex:0 0 112px}
+.library-preview img{display:block;width:112px;aspect-ratio:4/3;object-fit:contain;background:#e8f1f6;border-radius:9px}
+.library-image-card p{font-size:.8rem;overflow-wrap:anywhere}
+.portrait-preview{display:flex;align-items:center;gap:.8rem;margin:.5rem 0 1rem;padding:.7rem;border:1px solid #d6ecfa;border-radius:12px;background:#fafdff}
+.portrait-preview img{width:104px;aspect-ratio:4/3;object-fit:contain;background:#e8f1f6;border-radius:8px}
+@media(max-width:480px){.scene-row{grid-template-columns:1fr}.scene-row>img{max-width:220px}.library-image-card{align-items:flex-start}}
