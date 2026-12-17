@@ -146,3 +146,6 @@ Next action after the owner-approved pilot merge is to validate private staging 
 
 
 48. 2026-12-17 • Added inline MP4 playback to the Library using native video controls, a separate download link and responsive card styling. Extended the authenticated preview endpoint to serve only image/jpeg and video/mp4 inline, with explicit MIME overrides for local files and signed R2 URLs. Added rendered-video, ownership and remote-signing tests. Updated Burmese README, English user guide and engineering decision log. PR #18 remains open; CI is running. No deployment, account, credit or production media changes.
+
+
+50. 2026-12-17 • Added permanent Delete photo and Delete video actions to Library cards with a confirmation step. Added an authenticated owner-scoped DELETE endpoint and local/R2 storage deletion. Kept zero-size asset metadata for foreign-key history, blocked deletion of payment proofs and photos used by queued/running exports, and recorded an audit event. Deleted items disappear from the Library and any unsent scene/portrait selection. Added API and browser tests and updated the Burmese README, English user guide and decision log. Branch feature/delete-library-media; no deployment or production media changes.
