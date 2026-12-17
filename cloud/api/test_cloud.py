@@ -126,6 +126,34 @@ class Suite(unittest.TestCase):
         self.funded()
         self.assertEqual(self.a.post("/api/assets",files={"file":("x.png",b"bad","image/png")}).status_code,422)
 
+    def test_image_preview_is_inline_and_private(self):
+        key = self.funded()
+        response = self.a.get("/api/assets/" + key + "/preview")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "image/jpeg")
+        self.assertNotIn("attachment", response.headers.get("content-disposition", "").lower())
+        other = self.account("preview-outsider")
+        self.assertEqual(other.get("/api/assets/" + key + "/preview").status_code, 404)
+
+    def test_remote_image_preview_uses_inline_response(self):
+        from unittest.mock import patch
+        key = self.funded()
+        with patch("storage.remote", return_value="test-bucket"), \
+             patch("storage.signed", return_value="https://storage.example/image") as signed:
+            response = self.a.get("/api/assets/" + key + "/preview", follow_redirects=False)
+        self.assertEqual(response.status_code, 307)
+        signed.assert_called_once_with(key, 90, inline=True)
+
+    def test_signed_image_preview_sets_inline_content_type(self):
+        from unittest.mock import patch
+        import storage
+        with patch("storage.remote", return_value="test-bucket"), \
+             patch("storage.client") as client:
+            storage.signed("image-key", 90, inline=True)
+        params = client.return_value.generate_presigned_url.call_args.kwargs["Params"]
+        self.assertEqual(params["ResponseContentDisposition"], "inline")
+        self.assertEqual(params["ResponseContentType"], "image/jpeg")
+
     def enqueue(self):
         from db import uid
         key = self.funded()
