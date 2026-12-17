@@ -41,7 +41,10 @@ def start(row):
         try: providers.reserve_in(d,k,(units+1)//2)
         except ValueError: finish(d,r); return
         transition(d,k,"kie_sending",10,180)
-    try: tid=kie.submit(task)
+    try:
+        if k == TRIAL:
+            storage.client().put_object(Bucket=storage.remote(),Key="mola-trials/wan-40-v1",Body=b"claimed",IfNoneMatch="*")
+        tid=kie.submit(task)
     except Exception as e:
         logging.warning("Kie submission uncertain (%s); not resubmitting",type(e).__name__)
         return
@@ -49,11 +52,12 @@ def start(row):
         d.run("UPDATE provider_requests SET external_id=:e,status='submitted' WHERE id=:i AND status='uncertain'",i=k,e=tid)
         r=d.one("SELECT * FROM jobs WHERE id=:i"+d.lock,i=k)
         if r and r["status"]=="kie_sending": transition(d,k,"kie_waiting",30,10)
-def tick():
-    if os.getenv("KIE_ENABLED")!="1":return False
+def tick(trial=False):
+    if not trial and os.getenv("KIE_ENABLED")!="1":return False
     with transaction() as d:
-        r=d.one("""SELECT * FROM jobs WHERE status IN ('kie_queued','kie_waiting') AND lease<=:n
-                   ORDER BY lease,created LIMIT 1"""+(" FOR UPDATE SKIP LOCKED" if d.lock else ""),n=now())
+        scope = "id=:trial" if trial else "id<>:trial"
+        r=d.one(f"""SELECT * FROM jobs WHERE {scope} AND status IN ('kie_queued','kie_waiting') AND lease<=:n
+                   ORDER BY lease,created LIMIT 1"""+(" FOR UPDATE SKIP LOCKED" if d.lock else ""),trial=TRIAL,n=now())
         if not r:return False
         if now()-r["created"]>3600:
             finish(d,r); return True
