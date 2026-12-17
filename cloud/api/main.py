@@ -4,6 +4,7 @@ from fastapi import UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from uuid import UUID
 import hashlib
+import json
 import os
 import secrets
 import re
@@ -224,7 +225,9 @@ def me(user=USER,db=DB):
 
 def owned(db, table, key, owner):
     # Table names are internal constants.
-    item = db.one(f"SELECT * FROM {table} WHERE id=:i AND owner=:o",i=str(key),o=owner)
+    lock = db.lock if table == "assets" else ""
+    item = db.one(f"SELECT * FROM {table} WHERE id=:i AND owner=:o" + lock,
+                  i=str(key),o=owner)
     require(item,404)
     if table == "assets":
         require(retention.remaining(item) != 0, 410)
@@ -336,6 +339,29 @@ def asset_preview(key: UUID,user=USER,db=DB):
     item = owned(db,"assets",key,user["id"])
     require(item["kind"] in ("image", "video"), 404)
     return download(item, inline=True)
+
+
+@app.delete("/api/assets/{key}")
+def delete_asset(key: UUID,user=USER,db=DB):
+    item = owned(db,"assets",key,user["id"])
+    require(item["kind"] in ("image", "video"), 404)
+    # Keep payment evidence immutable, even after a payment is settled.
+    proof = db.one("SELECT id FROM payments WHERE owner=:o AND proof=:i",
+                   o=user["id"],i=str(key))
+    require(not proof, 409)
+    # A queued or running export still needs its source images.
+    if item["kind"] == "image":
+        for job in db.rows("SELECT payload FROM jobs WHERE owner=:o AND status IN ('queued','running')",
+                           o=user["id"]):
+            try:
+                images = json.loads(job["payload"]).get("images", [])
+            except (TypeError, ValueError):
+                require(False, 409)
+            require(str(key) not in [str(image) for image in images], 409)
+    storage.delete(str(key))
+    db.run("UPDATE assets SET size=0 WHERE id=:i AND owner=:o",i=str(key),o=user["id"])
+    audit(db,user,"delete asset",key)
+    return {"ok":True}
 
 
 def credit(db,owner,event,delta,held):
