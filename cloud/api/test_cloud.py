@@ -126,6 +126,70 @@ class Suite(unittest.TestCase):
         self.funded()
         self.assertEqual(self.a.post("/api/assets",files={"file":("x.png",b"bad","image/png")}).status_code,422)
 
+    def test_delete_image_asset(self):
+        import storage
+        from PIL import Image
+        from io import BytesIO
+        data = BytesIO()
+        Image.new("RGB",(32,24),"green").save(data,"PNG")
+        key = self.a.post("/api/assets",files={"file":("photo.png",data.getvalue(),"image/png")}).json()["id"]
+        path = storage.path(key)
+        self.assertTrue(path.exists())
+        response = self.a.delete("/api/assets/"+key)
+        self.assertEqual(response.status_code,200)
+        self.assertFalse(path.exists())
+        self.assertEqual(self.a.get("/api/assets/"+key).status_code,410)
+        self.assertNotIn(key,[item["id"] for item in self.a.get("/api/studio").json()["assets"]])
+
+    def test_delete_video_asset(self):
+        import storage
+        from db import now, uid, transaction
+        key = uid()
+        owner = self.a.get("/api/me").json()["id"]
+        with transaction() as db:
+            db.run("INSERT INTO assets VALUES(:i,:o,'video',:s,:n)",
+                   i=key,o=owner,s=16,n=now())
+        storage.path(key).write_bytes(b"test-video")
+        response = self.a.delete("/api/assets/"+key)
+        self.assertEqual(response.status_code,200)
+        self.assertFalse(storage.path(key).exists())
+        self.assertEqual(self.a.get("/api/assets/"+key).status_code,410)
+
+    def test_delete_rejects_payment_proofs(self):
+        key = self.funded()
+        self.assertEqual(self.a.delete("/api/assets/"+key).status_code,409)
+        self.assertTrue(self.a.get("/api/assets/"+key).is_success)
+
+    def test_delete_rejects_active_storyboard_images(self):
+        self.funded()
+        from db import uid
+        from PIL import Image
+        from io import BytesIO
+        data = BytesIO()
+        Image.new("RGB",(32,24),"green").save(data,"PNG")
+        key = self.a.post("/api/assets",files={"file":("photo.png",data.getvalue(),"image/png")}).json()["id"]
+        project = self.a.post("/api/projects",json={"name":"active export"}).json()["id"]
+        job = dict(key=uid(),project=project,prompt="test",images=[key],seconds=1)
+        self.assertTrue(self.a.post("/api/jobs",json=job).is_success)
+        self.assertEqual(self.a.delete("/api/assets/"+key).status_code,409)
+        self.assertTrue(self.a.get("/api/assets/"+key).is_success)
+
+    def test_delete_is_owner_scoped_and_remote(self):
+        from unittest.mock import patch
+        from db import now, uid, transaction
+        key = uid()
+        owner = self.a.get("/api/me").json()["id"]
+        with transaction() as db:
+            db.run("INSERT INTO assets VALUES(:i,:o,'video',:s,:n)",
+                   i=key,o=owner,s=16,n=now())
+        other = self.account("delete-outsider")
+        self.assertEqual(other.delete("/api/assets/"+key).status_code,404)
+        with patch("storage.remote",return_value="test-bucket"), \
+             patch("storage.client") as client:
+            response = self.a.delete("/api/assets/"+key)
+        self.assertEqual(response.status_code,200)
+        client.return_value.delete_object.assert_called_once_with(Bucket="test-bucket",Key=key)
+
     def test_image_preview_is_inline_and_private(self):
         key = self.funded()
         response = self.a.get("/api/assets/" + key + "/preview")

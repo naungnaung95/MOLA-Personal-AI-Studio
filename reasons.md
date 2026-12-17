@@ -113,3 +113,7 @@ The previous native select exposed only shortened asset IDs, so customers could 
 
 ## Play private MP4 exports directly in Library
 Completed renders are stored as video assets alongside images and audio. A download-only link forces users to save each MP4 before they can identify it. Render the Library video card with a native controls-enabled player and keep a separate download link. Extend the existing authenticated preview route to allow only image/jpeg and video/mp4, preserving ownership and retention checks. Set inline Content-Disposition and the exact media type for both local files and short-lived R2 redirects. The browser can request byte ranges from the file/object response to support seeking. Audio remains download-only. No public media access or upload-policy change.
+
+
+## Delete photos and videos from Library
+Allow owners to permanently remove their own visual media without exposing storage operations or deleting financial history. Use an authenticated DELETE route and the existing object-storage adapter for local files and R2. Retain zero-size asset metadata because jobs, characters and payments may hold foreign keys. Never delete payment proof assets, and block source photos referenced by queued or running exports. A successful storage deletion is followed by a zero-size metadata update and audit record; a storage failure leaves the metadata unchanged so the owner can retry. Remove deleted items from the Library and unsent scene selections in the UI. Audio and account records are outside this action.
