@@ -202,6 +202,7 @@ export default function Home(){
         <button disabled={!scenes.length||!rows("projects").length||user.balance<=user.reserved}>Export 720p · 1 credit</button>
       </form></>}
     {page==="Library"&&<><form onSubmit={submit("assets")}><label>JPEG or PNG up to 5 MB, or 16-bit PCM WAV up to 3 minutes and 36 MB<input type="file" accept="image/jpeg,image/png,audio/wav,.wav" name="file" required/></label><button>Upload</button></form>
+      <p className="library-hint">Images appear as thumbnails. Exported MP4 videos can be played here without downloading.</p>
       <div className="library-grid">{rows("assets").map(a=>a.kind==="image"?
         <article key={a.id} className="library-image-card">
           <a className="library-preview" href={"/api/assets/"+a.id+"/preview"} target="_blank" rel="noopener noreferrer">
@@ -211,9 +212,19 @@ export default function Home(){
             <p>Expires {new Date((a.created+2592000)*1000).toLocaleString()}</p>
             <a href={"/api/assets/"+a.id}>Download image</a>
           </div>
+        </article>:a.kind==="video"?
+        <article key={a.id} className="library-video-card">
+          <video controls playsInline preload="metadata"
+            src={"/api/assets/"+a.id+"/preview"}
+            aria-label={"Play video "+a.id.slice(0,8)}>
+            Your browser does not support video playback.
+          </video>
+          <div className="library-video-info"><b>Video {a.id.slice(0,8)}</b>
+            <p>Expires {new Date((a.created+2592000)*1000).toLocaleString()}</p>
+            <a href={"/api/assets/"+a.id}>Download video</a>
+          </div>
         </article>:
-        <article key={a.id}><a href={"/api/assets/"+a.id}>Download {a.kind} {a.id.slice(0,8)}</a>
-          {a.kind!=="audio"&&<span> · Expires {new Date((a.created+2592000)*1000).toLocaleString()}</span>}</article>)}</div></>}
+        <article key={a.id}><a href={"/api/assets/"+a.id}>Download audio {a.id.slice(0,8)}</a></article>)}</div></>}
     {page==="Characters"&&<><form onSubmit={submit("characters")}><label>Name<input name="name" required/></label>
       <label>Appearance, clothing, voice and personality<textarea name="bible" required/></label>
       <label>Portrait<select name="portrait" value={portrait} onChange={e=>setPortrait(e.target.value)}><option value="">No image</option>{options}</select></label>
