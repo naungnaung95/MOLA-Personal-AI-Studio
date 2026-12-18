@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# Private MOLA video workspace. Run in the Codespace from the repository root or cloud/.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)/cloud"
+: "${CODESPACE_NAME:?Run in GitHub Codespaces}"
+export MOLA_PREVIEW="https://${CODESPACE_NAME}-8080.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"
+export PREVIEW_KIE=0 PREVIEW_WAVE=0
+mode=${1:-start}
+case "$mode" in
+  live)
+    case "${2:-}" in
+      kie|both) : "${KIE_API_KEY:?Missing KIE_API_KEY}"; export PREVIEW_KIE=1 ;;
+      wavespeed) ;;
+      *) echo "Choose kie, wavespeed or both"; exit 2 ;;
+    esac
+    if [[ "$2" != kie ]]; then
+      : "${WAVESPEED_API_KEY:?Missing WAVESPEED_API_KEY}"
+      export PREVIEW_WAVE=1
+    fi
+    ;;
+esac
+compose() {
+  docker compose --project-directory "$PWD" -p mola-preview -f - "$@" <<'YAML'
+name: mola-preview
+x-runtime: &runtime
+    build: ./api
+    environment: &common
+      NEON_DATABASE_URL: ${NEON_DATABASE_URL:?Missing Neon URL}
+      R2_ENDPOINT: ${R2_ENDPOINT:?Missing R2 endpoint}
+      R2_BUCKET: mola-media
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Missing R2 ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Missing R2 secret}
+      AWS_EC2_METADATA_DISABLED: "true"
+      ORIGIN: ${MOLA_PREVIEW}
+      MEDIA: /media-store
+      MOLA_AI_VIDEO: "0"
+    volumes:
+      - ./staging/launch.py:/app/preview_launch.py:ro
+    command:
+      - python
+      - -c
+      - |
+        import os,sys,re
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+        from preview_launch import parameters,database_url
+        try:
+            if ScriptDirectory.from_config(Config('alembic.ini')).get_heads()!=['004']:
+                sys.exit('Unexpected migration head. No migration attempted.')
+            if not re.fullmatch(r'https://[a-f0-9]{32}\.r2\.cloudflarestorage\.com/?',os.environ['R2_ENDPOINT']):
+                sys.exit('Check R2_ENDPOINT.')
+            db=parameters(os.environ.pop('NEON_DATABASE_URL'))
+            db['application_name']='mola-preview'
+            import psycopg, storage
+            with psycopg.connect(**db) as conn:
+                conn.execute("SET TRANSACTION READ ONLY")
+                conn.execute("SET LOCAL statement_timeout = 8000")
+                if conn.execute("SELECT version_num FROM public.alembic_version").fetchall() != [("004",)]:
+                    sys.exit("Expected Neon revision 004")
+                conn.execute("SELECT id FROM public.users LIMIT 0")
+                conn.execute("SELECT progress FROM public.jobs LIMIT 0")
+            storage.client().list_objects_v2(Bucket=storage.remote(), Prefix="mola-checks/", MaxKeys=1)
+            print("Neon 004 and R2 checks passed", flush=True)
+            os.environ['DATABASE_URL']=database_url(db)
+        except Exception as exc:
+            sys.exit('Preflight failed: '+type(exc).__name__)
+        worker=os.environ.get('MOLA_WORKER')
+        if worker:
+            os.execv(sys.executable,[sys.executable,'worker.py' if worker=='render' else 'kie_worker.py'])
+        os.execvp('uvicorn',['uvicorn','main:app','--host','0.0.0.0','--no-access-log'])
+services:
+  backend:
+    <<: *runtime
+    environment:
+      <<: *common
+      MOLA_ADMIN_FREE: "1"
+      KIE_ENABLED: "${PREVIEW_KIE}"
+      WAVESPEED_ENABLED: "${PREVIEW_WAVE}"
+      WAVESPEED_CONFIGURED: "${PREVIEW_WAVE}"
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health',timeout=8)"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
+  render_worker:
+    <<: *runtime
+    environment:
+      <<: *common
+      MOLA_WORKER: render
+    depends_on:
+      backend: {condition: service_healthy}
+  kie_worker:
+    <<: *runtime
+    profiles: [kie]
+    environment:
+      <<: *common
+      MOLA_WORKER: wan
+      KIE_ENABLED: "1"
+      KIE_API_KEY: ${KIE_API_KEY:-}
+    depends_on:
+      backend: {condition: service_healthy}
+  wavespeed_worker:
+    <<: *runtime
+    profiles: [wavespeed]
+    environment:
+      <<: *common
+      MOLA_WORKER: wan
+      WAN_PROVIDER: wavespeed
+      WAVESPEED_ENABLED: "1"
+      WAVESPEED_API_KEY: ${WAVESPEED_API_KEY:-}
+    depends_on:
+      backend: {condition: service_healthy}
+  frontend:
+    build: ./web
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      timeout: 8s
+      retries: 8
+  gateway:
+    image: caddy:2-alpine
+    environment:
+      SITE: ":8080"
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro"]
+    depends_on:
+      backend: {condition: service_healthy}
+      frontend: {condition: service_healthy}
+YAML
+}
+case "$mode" in
+start|live)
+  profiles=()
+  if [[ "$mode" == live ]]; then
+    echo "Enabled workers can submit queued jobs and bill your provider account."
+    read -r -p "Enable paid $2 generation? Type ENABLE: " answer
+    [[ "$answer" == ENABLE ]] || exit 1
+    if [[ "$PREVIEW_KIE" == 1 ]]; then profiles+=(--profile kie); fi
+    if [[ "$PREVIEW_WAVE" == 1 ]]; then profiles+=(--profile wavespeed); fi
+  fi
+  compose config --quiet
+  compose --profile "*" stop -t 120 kie_worker wavespeed_worker
+  # Keep disabled workers out of the resulting preview, including their keys.
+  compose --profile "*" rm -f kie_worker wavespeed_worker
+  compose "${profiles[@]}" up --build -d --wait --wait-timeout 180 || {
+    compose ps -a
+    compose logs --tail 12 backend
+    exit 1
+  }
+  curl --retry 6 --retry-connrefused --max-time 15 -fsS http://127.0.0.1:8080/api/health
+  curl --retry 3 --max-time 15 -fsS http://127.0.0.1:8080/ -o /dev/null
+  printf '\nPreview ready. Keep port 8080 Private.\n%s\n' "$MOLA_PREVIEW"
+  ;;
+admin)
+  # Only the authenticated first account can be promoted. No password in arguments.
+  id=$(compose ps -q backend)
+  test -n "$id" || { echo "Start preview first."; exit 1; }
+  docker exec -it "$id" python -c '
+import os,getpass,sys
+from preview_launch import parameters,database_url
+os.environ["DATABASE_URL"]=database_url(parameters(os.environ.pop("NEON_DATABASE_URL")))
+from main import check_password
+from db import transaction
+email=input("Registered email: ").strip().lower()
+password=getpass.getpass("MOLA password: ")
+with transaction() as db:
+    row=db.one("SELECT id,password FROM users WHERE email=:e AND suspended=0",e=email)
+    try:
+        check_password(row,password)
+    except Exception:
+        sys.exit("Authentication failed. No change.")
+    if input("Promote this account to admin? Type YES: ")!="YES":
+        sys.exit("Cancelled.")
+    result=db.run("UPDATE users SET role=:r WHERE id=:i AND suspended=0 AND password=:p AND (SELECT count(*) FROM users)=1",r="admin",i=row["id"],p=row["password"])
+    if result.rowcount!=1:
+        sys.exit("First-account check failed. No change.")
+print("Admin verified. Sign in again.")
+'
+  ;;
+status) compose --profile "*" ps -a ;;
+stop) compose --profile "*" down -t 120 ;;
+*) echo 'Usage: bash video-studio.sh [start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
+esac

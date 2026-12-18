@@ -158,3 +158,5 @@ The backend grants the optional MOLA_ADMIN_FREE waiver to admins at queue time. 
 
 ## Wan 2.2 5B
 Added the optional WaveSpeed admin model to Studio. The dedicated worker checks the USD balance, reserves five cents, submits one signed image and prompt, polls the prediction and stores validated MP4 output in the Library. WaveSpeed is disabled by default. The existing KIE trial and Wan 2.6 keep their original queue.
+
+2026-12-18 • Added the admin AI Video workspace, an original dusk illustration, responsive styling, inline project and image creation, charge confirmation, progress and playback. The private Codespaces launcher keeps the existing mola-preview service names, checks revision 004 and offers explicit KIE and WaveSpeed worker profiles. Added browser coverage with mocked routes. No production deployment or paid generation.
