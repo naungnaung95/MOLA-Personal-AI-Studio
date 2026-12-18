@@ -127,3 +127,5 @@ Persist the waiver on each job so a retry or a later configuration change cannot
 
 ## WaveSpeed model selection
 Separate worker profiles isolate provider keys and prevent either worker from claiming the other's jobs. The fixed 720p image endpoint accepts no duration or audio controls. Keep uncertain submissions for invoice review because a second POST could incur another charge. The output downloader pins a public address while preserving HTTPS hostname verification.
+
+2026-12-18 • A separate Codespaces launcher preserves the local PostgreSQL and Cloudflare workflows. Admin drafts work with provider workers off. Paid profiles require a deliberate action because an existing queue can start billing as soon as a worker starts. Each worker receives only its own provider key. Estimates follow the existing server adapters. The internal admin waiver leaves external billing intact.

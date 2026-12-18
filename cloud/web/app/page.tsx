@@ -2,7 +2,7 @@
 import Wan from "./Wan"
 import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
-import {useEffect,useId,useState,FormEvent} from "react"
+import {useEffect,useRef,useId,useState,FormEvent} from "react"
 
 type User = {wavespeed_enabled?:boolean,admin_free?:boolean,kie_enabled?:boolean,ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
 type Item = {id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
@@ -22,6 +22,7 @@ async function api(path:string, data?:object, initial=false, method?:"GET"|"POST
   if (!res.ok && ["register","login","me","studio","admin"].includes(path))
     throw Error(await registrationError(res,path))
   if (!res.ok) {
+    if(path==="admin/wan"&&res.status===503)throw Error("Provider unavailable. Check the selected worker.")
     if (path.startsWith("assets/") && res.status===409)
       throw Error("This media is still used by a payment or an active export.")
     throw Error(({401:"Please sign in again.",409:"Check your credits or duplicate submission.",
@@ -87,6 +88,7 @@ export default function Home(){
   const [lists,setLists]=useState<Lists>({})
   const [search,setSearch]=useState("")
   const [page,setPage]=useState("Studio")
+  const opened=useRef(false)
   const [register,setRegister]=useState(false)
   const [reset,setReset]=useState(false)
   const [recovery,setRecovery]=useState("")
@@ -105,7 +107,7 @@ export default function Home(){
   const tracked=rows("jobs").find(j=>j.id===exportId)
   const currentExport=tracked && (tracked.status==="running"||tracked.status==="queued")
     ? tracked : activeExport || (scenes.length ? undefined : tracked)
-  const exporting=!!activeExport
+  const exporting=!!activeExport||rows("jobs").some(j=>/^(kie|wave)_/.test(j.status))
   const percent=currentExport?.status==="complete"?100:currentExport?.progress??0
   const exportLabel=currentExport?.status==="failed"?(user?.role==="admin"?"Export failed. For AI jobs, check Invoice review before retrying.":"Export failed. Please try again."):
     currentExport?.status==="complete"?"Export complete":
@@ -127,6 +129,10 @@ export default function Home(){
       const admin=await api("admin")
       Object.assign(studio,{manualLog:admin.manual,admin:admin.payments,users:admin.users,queue:admin.jobs,
         audit:admin.audit,budgets:admin.budgets,unsettled:admin.unsettled,usage:admin.usage})
+    }
+    if(!opened.current){
+      opened.current=true
+      if(me.role==="admin")setPage("AI Video")
     }
     setLists(studio)
     setUser(me)
@@ -218,7 +224,7 @@ export default function Home(){
     <article><code>{recovery}</code></article>
     <button onClick={()=>setRecovery("")}>{user?"Saved · Return to settings":"Saved · Sign in"}</button></main>
   if(!user)return <main className="welcome login-screen"><strong className="login-brand">◒ MOLA / 02</strong>
-    <h1>Turn stills into<br/>a short film.</h1><p>Storyboard preview · 720p MP4 · Local by default</p>
+    <h1>Your next film<br/>starts here.</h1><p>MOLA Creative Studio</p>
     <form key={reset?"reset":register?"register":"login"} onSubmit={submit(reset?"reset":register?"register":"login")}>
       <h2>{reset?"Reset password":register?"Create your account":"Welcome back"}</h2>
       <label>Email<input type="email" name="email" autoComplete="username" required/></label>
@@ -229,9 +235,10 @@ export default function Home(){
       {!reset&&<button type="button" className="light" onClick={()=>setRegister(!register)}>{register?"Use existing account":"Register"}</button>}
       {!register&&<button type="button" className="light" onClick={()=>setReset(!reset)}>{reset?"Back to login":"Forgot password?"}</button>}
     </form>{status}</main>
-  const pages=["Studio","Characters","Library","Wallet","History","Settings",...(user.role==="admin"?["Review","Admin"]:[])]
-  const navIcon:Record<string,string>={Studio:"studio",Characters:"characters",Library:"library",Wallet:"wallet",History:"history",Settings:"settings",Review:"review",Admin:"admin"}
+  const pages=[...(user.role==="admin"?["AI Video"]:[]),"Studio","Characters","Library","Wallet","History","Settings",...(user.role==="admin"?["Review","Admin"]:[])]
+  const navIcon:Record<string,string>={"AI Video":"spark",Studio:"studio",Characters:"characters",Library:"library",Wallet:"wallet",History:"history",Settings:"settings",Review:"review",Admin:"admin"}
   const subtitles:Record<string,string>={
+    "AI Video":"Generate a clip from an image or a text prompt.",
     Studio:"Create a short film from your images.",
     Characters:"Keep your recurring characters and visual notes in one place.",
     Library:"Your uploaded images, exported videos and audio.",
@@ -242,20 +249,20 @@ export default function Home(){
     Admin:"Manage customer accounts and studio operations."
   }
   const available=user.balance-user.reserved
-  return <div className="app-shell">
+  return <div className="app-shell" data-page={page}>
     <aside className="sidebar">
       <a className="brand" href="#" onClick={e=>{e.preventDefault();setPage("Studio")}}>
-        <span className="brand-mark">◒</span>
+        <span className="brand-mark"><Glyph name="film"/></span>
         <span className="brand-copy"><b>MOLA</b><small>CREATIVE STUDIO</small></span>
         <span className="brand-version">02</span>
       </a>
       <div className="workspace-label">WORKSPACE</div>
       <nav className="nav-group" aria-label="Workspace">
-        {pages.filter(p=>["Studio","Characters","Library"].includes(p)).map(p=>
+        {pages.filter(p=>["AI Video","Studio","Characters","Library"].includes(p)).map(p=>
           <button key={p} className="nav-link" aria-current={page===p?"page":undefined}
             onClick={()=>{setPage(p);setNote("")}}>
             <Glyph name={navIcon[p]}/><span>{p}</span>
-            {p==="Studio"&&<span className="nav-dot"/>}
+            {p==="AI Video"&&exporting&&<span className="nav-dot"/>}
           </button>)}
       </nav>
       <div className="workspace-label secondary-label">YOUR ACCOUNT</div>
@@ -303,11 +310,23 @@ export default function Home(){
       <section className="content-area">
         {note&&status}
         <fieldset disabled={busy} className="content-fieldset">
+          {user.role==="admin"&&<div hidden={page!=="AI Video"}>
+            <Wan visible={page==="AI Video"} kie={!!user.kie_enabled} wave={!!user.wavespeed_enabled}
+              projects={rows("projects")} images={images} jobs={rows("jobs")}
+              available={available} free={!!user.admin_free}
+              library={()=>setPage("Library")}
+              request={async(path,data)=>{
+                setNote("")
+                const saved=await api(path,data)
+                await refresh().catch(()=>setNote("Saved. Refresh to see the latest status."))
+                return saved.id
+              }}/>
+          </div>}
           {page==="Studio"&&<div className="page-stack">
             <section className="studio-welcome">
               <div className="welcome-copy">
                 <span className="eyebrow light-eyebrow">YOUR CREATIVE WORKSPACE</span>
-                <h2>Make something worth watching.</h2>
+                <h2>Storyboard editor</h2>
                 <p>Bring your still images together, arrange your scenes and export a short film.</p>
               </div>
               <div className="welcome-art" aria-hidden="true"><span className="art-orbit orbit-one"/><span className="art-orbit orbit-two"/><span className="art-play"><Glyph name="film"/></span></div>
@@ -325,7 +344,6 @@ export default function Home(){
               {rows("projects").length>0&&<div className="project-count"><span className="mini-status-dot"/>{rows("projects").length} saved project{rows("projects").length===1?"":"s"} in your studio</div>}
             </section>
 
-            {user.role==="admin"&&(user.kie_enabled||user.wavespeed_enabled)&&<Wan kie={!!user.kie_enabled} wave={!!user.wavespeed_enabled} projects={rows("projects")} images={images} jobs={rows("jobs")} available={available} free={!!user.admin_free} send={async payload=>{if(busy)return false;setBusy(true);try{await api("admin/wan",payload);setNote("Wan generation queued. Track it in History.");await refresh();return true}catch(e){setNote(String(e));return false}finally{setBusy(false)}}}/>}
             <section className="content-card storyboard-card">
               <div className="section-heading">
                 <span className="step-number">02</span>
@@ -484,7 +502,7 @@ export default function Home(){
               <div><span className="eyebrow light-eyebrow">YOUR MOLA BALANCE</span><h2>{available} <small>credits</small></h2><p>{user.reserved} credits currently held for exports.</p></div>
               <span className="wallet-art"><Glyph name="wallet"/></span>
             </section>
-            {user.admin_free ? <section className="content-card"><h2>Admin Free Generation Mode</h2><p>Video generation and exports use 0 MOLA credits. WaveSpeed, KIE and fal still charge the connected provider accounts.</p></section> : <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>Contact the MOLA team for pricing and manual credit support.</p></div></div>
+            {user.admin_free ? <section className="content-card"><h2>Admin credit waiver</h2><p>Video generation and exports use 0 MOLA credits. WaveSpeed, KIE and fal still charge the connected provider accounts.</p></section> : <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>Contact the MOLA team for pricing and manual credit support.</p></div></div>
               <p className="wallet-warning">MOLA is currently in its pilot stage. Do not send real money.</p>
               <p>Your MOLA ID · <code>{user.id}</code></p>
               <a className="telegram" aria-label="Contact @MOLA_Suppor_t on Telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact MOLA Support on Telegram <Glyph name="arrow"/></a>

@@ -174,3 +174,11 @@ Admin အကောင့်ဖြင့် ဗီဒီယိုထုတ်ရ�
 ## Wan 2.2 5B (WaveSpeed)
 
 Admin သည် Studio မှာ Wan 2.2 5B ကို ရွေးပြီး Library ထဲက ဓာတ်ပုံတစ်ပုံနှင့် လှုပ်ရှားပုံဖော်ပြချက်ကို အသုံးပြု၍ 720p ဗီဒီယို ထုတ်နိုင်ပါသည်။ ဗီဒီယိုအရှည်နှင့် အသံကို ရွေးချယ်၍ မရပါ။ တစ်ကြိမ်လျှင် ခန့်မှန်းခြေ အမေရိကန်ဒေါ်လာ ၀.၀၅ ကျသင့်ပါသည်။ Admin Free Generation Mode သုံးထားလျှင်လည်း WaveSpeed ဝန်ဆောင်ခ ပေးရပါမည်။ KIE လက်ကျန်ငွေကို အသုံးပြု၍ မရပါ။ ပုံမှန်အားဖြင့် ပိတ်ထားပါသည်။ [ဖွင့်နည်း](cloud/WAN.md)
+
+### Codespaces တွင် AI Video အသုံးပြုခြင်း
+
+`cloud` ထဲတွင် `bash video-studio.sh start` ဖြင့် စတင်ပါ။ Port 8080 ကို Private ထားပါ။ Neon စမ်းသပ် database revision 004 နှင့် R2 bucket mola-media လိုပါသည်။ လက်ရှိ Admin အကောင့်ဖြင့် ဝင်ပြီး AI Video မှာ project ရွေးပါ။ ပုံတင်နိုင်ပြီး prompt နှင့် ကုန်ကျစရိတ်ကို ကြိုကြည့်နိုင်ပါသည်။ Studio မှာ storyboard ဖန်တီးနိုင်ပါသည်။
+
+ငွေကုန်မည့်အလုပ်များကို ဖွင့်ရန် `bash video-studio.sh live kie`၊ `bash video-studio.sh live wavespeed` သို့မဟုတ် `bash video-studio.sh live both` ကိုရွေးပြီး ENABLE ရိုက်ပါ။ သက်ဆိုင်ရာ provider API key ကို Codespaces Secret တွင် ထည့်ထားရပါမည်။ တန်းစီထားသော အလုပ်များ ပြန်စနိုင်ပါသည်။ Admin အတွက် MOLA credit မဖြတ်သော်လည်း provider က အခကြေးငွေ ယူပါသည်။ စျေးနှုန်းကို အတည်မပြုမီ provider မှာ ထပ်စစ်ပါ။ ပေးပို့ပြီး ရလဒ်မသေချာပါက Admin မှ Invoice review ကိုစစ်ပြီးမှ ပြန်ကြိုးစားပါ။
+
+`bash video-studio.sh status` ဖြင့် စစ်ပါ။ အလုပ်ပြီးဆုံးမှ `bash video-studio.sh start` ဖြင့် paid worker များကို ပိတ်ပါ။ `bash video-studio.sh stop` ဖြင့် preview ကို ရပ်ပါ။ Codespace ပိတ်ထားချိန်မှာ worker မလည်ပါ။ ဤ preview တွင် backup နှင့် media cleanup အလိုအလျောက် မလုပ်ပါ။

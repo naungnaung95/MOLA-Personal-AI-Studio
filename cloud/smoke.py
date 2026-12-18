@@ -19,6 +19,51 @@ def check_eye(page, value):
     expect(field).to_have_value(value)
 
 
+def check_video_ui(browser):
+    # Isolated fake routes for the admin UI. No account changes or provider calls.
+    page = browser.new_page()
+    submitted = []
+    studio = {"projects": [{"id": "demo", "name": "Sunrise"}], "jobs": [], "assets": []}
+    me = {"email": "demo@example.org", "role": "admin", "balance": 0, "reserved": 0,
+          "admin_free": True, "kie_enabled": False, "wavespeed_enabled": False}
+
+    def fake(route):
+        import json
+        path = route.request.url.split("/api/")[-1]
+        if path == "admin/wan":
+            body = route.request.post_data_json
+            submitted.append(body)
+            studio["jobs"] = [{"id": "job", "created": 1, "status": "kie_waiting",
+                               "payload": json.dumps(dict(body, credits=0)), "progress": 30}]
+            return route.fulfill(json={"id": "job"})
+        route.fulfill(json={"me": me, "studio": studio}.get(path, {}))
+
+    page.route("**/api/**", fake)
+    page.goto("https://localhost")
+    expect(page.get_by_text("Provider disabled", exact=True)).to_be_disabled()
+    me.update(kie_enabled=True, wavespeed_enabled=True)
+    page.reload()
+    expect(page.get_by_text("New generation", exact=True)).to_be_visible()
+    for width in (390, 768, 1440):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.get_by_text("Wan 2.2 5B", exact=True).click()
+    expect(page.get_by_text("Text to video", exact=True)).to_be_disabled()
+    expect(page.get_by_text("US$0.05 · 0 MOLA", exact=True)).to_be_visible()
+    page.get_by_text("Wan 2.6", exact=True).click()
+    page.get_by_text("Text to video", exact=True).click()
+    page.get_by_text("+ Slow push", exact=True).click()
+    review = page.get_by_text("Review generation →", exact=True)
+    review.click()
+    page.get_by_text("Cancel", exact=True).click()
+    assert not submitted
+    review.click()
+    page.get_by_text("Generate video", exact=True).click()
+    expect(page.locator(".job-display")).to_contain_text("Processing")
+    assert len(submitted) == 1 and submitted[0]["image"] is None and submitted[0]["audio"]
+    page.close()
+
+
 def smoke():
     identity = secrets.token_hex(8) + "@example.org"
     password = secrets.token_urlsafe(24)
@@ -127,6 +172,7 @@ def smoke():
             check_eye(page, password)
             page.get_by_role("button", name="Sign out").click()
             expect(page.get_by_role("button", name="Sign in", exact=True)).to_be_visible()
+            check_video_ui(browser)
         finally:
             browser.close()
 
