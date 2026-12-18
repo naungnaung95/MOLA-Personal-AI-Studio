@@ -1,6 +1,7 @@
 import storage
 import retention
 from kie import WanRequest
+from wavespeed import WaveRequest
 from fastapi import UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from uuid import UUID
@@ -219,6 +220,11 @@ def logout(req: Request, response: Response, user=USER, db=DB):
     return {"ok": True}
 
 
+def wave_enabled(user):
+    return (user["role"] == "admin" and os.getenv("WAVESPEED_ENABLED") == "1"
+            and os.getenv("WAVESPEED_CONFIGURED") == "1" and bool(storage.remote()))
+
+
 def admin_free(user):
     return user["role"] == "admin" and os.getenv("MOLA_ADMIN_FREE") == "1"
 
@@ -230,7 +236,7 @@ def ai_enabled(user):
 
 @app.get("/api/me")
 def me(user=USER,db=DB):
-    return {**user,"admin_free":admin_free(user),"ai_video":ai_enabled(user),"kie_enabled":user["role"]=="admin" and os.getenv("KIE_ENABLED")=="1" and bool(storage.remote()),**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
+    return {**user,"wavespeed_enabled":wave_enabled(user),"admin_free":admin_free(user),"ai_video":ai_enabled(user),"kie_enabled":user["role"]=="admin" and os.getenv("KIE_ENABLED")=="1" and bool(storage.remote()),**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
 
 
 def owned(db, table, key, owner):
@@ -361,7 +367,7 @@ def delete_asset(key: UUID,user=USER,db=DB):
     require(not proof, 409)
     # A queued or running export still needs its source images.
     if item["kind"] == "image":
-        for job in db.rows("SELECT payload FROM jobs WHERE owner=:o AND status IN ('queued','running')",
+        for job in db.rows("SELECT payload FROM jobs WHERE owner=:o AND status IN ('queued','running','kie_queued','kie_sending','kie_waiting','wave_queued','wave_sending','wave_waiting')",
                            o=user["id"]):
             try:
                 images = json.loads(job["payload"]).get("images", [])
@@ -537,23 +543,28 @@ def queue(data: Story,user=USER,db=DB):
 
 
 def enqueue_wan(db, user, key, encoded, data):
+    status = "wave_queued" if isinstance(data, WaveRequest) else "kie_queued"
     prompt=uid()
     db.run("INSERT INTO prompts VALUES(:i,:o,:p,NULL,:b,:n)",
            i=prompt,o=user["id"],p=str(data.project),b=data.prompt,n=now())
     db.run("""INSERT INTO jobs(id,owner,prompt,key_id,payload,status,created)
-              VALUES(:i,:o,:p,:k,:v,'kie_queued',:n)""",
-           i=key,o=user["id"],p=prompt,k=str(data.key),v=encoded,n=now())
-    event(db,key,"kie_queued")
+              VALUES(:i,:o,:p,:k,:v,:status,:n)""",
+           i=key,o=user["id"],p=prompt,k=str(data.key),v=encoded,status=status,n=now())
+    event(db,key,status)
 
 @app.post("/api/admin/wan")
-def generate_wan(data: WanRequest, user=ADMIN, db=DB):
-    require(os.getenv("KIE_ENABLED") == "1" and storage.remote(), 503)
+def generate_wan(data: WanRequest | WaveRequest, user=ADMIN, db=DB):
+    wave = isinstance(data, WaveRequest)
+    if wave:
+        require(wave_enabled(user), 503)
+    else:
+        require(os.getenv("KIE_ENABLED") == "1" and storage.remote(), 503)
     owner=user["id"]
-    if not data.image and not data.audio:
+    if not wave and not data.image and not data.audio:
         raise HTTPException(422, "Text-to-video requires audio")
     payload=data.model_dump(mode="json")
     payload["images"]=[payload["image"]] if data.image else []
-    mola = 0 if admin_free(user) else data.cost()[1]
+    mola = 0 if admin_free(user) else (1 if wave else data.cost()[1])
     payload["credits"]=mola
     encoded=json.dumps(payload,sort_keys=True)
     previous=db.one("SELECT id,payload FROM jobs WHERE owner=:o AND key_id=:k",o=owner,k=str(data.key))
@@ -572,5 +583,5 @@ def generate_wan(data: WanRequest, user=ADMIN, db=DB):
     else:
         audit(db, user, "admin wallet waived", key)
     enqueue_wan(db, user, key, encoded, data)
-    audit(db,user,"Wan generation requested",key)
+    audit(db,user,"WaveSpeed Wan 2.2 requested" if wave else "Wan generation requested",key)
     return {"id":key}

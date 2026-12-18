@@ -761,3 +761,53 @@ class Suite(unittest.TestCase):
                 self.assertEqual(d.one("SELECT status FROM jobs WHERE id=:i", i=job)["status"], "complete")
                 self.assertEqual(d.one("SELECT status FROM jobs WHERE id=:i", i=fal)["status"], "failed")
                 self.assertIsNone(d.one("SELECT id FROM wallet_transactions"))
+
+    def test_wavespeed_admin_generation(self):
+        from unittest.mock import patch
+        from db import uid
+        from main import store_asset
+        from kie_worker import tick
+        route = "/api/admin/wan"
+        owner = self.a.get("/api/me").json()["id"]
+        project = self.a.post("/api/projects", json={"name":"Eco"}).json()["id"]
+        with transaction() as d:
+            image = store_asset(d, owner, "image", b"source")
+        body = dict(model="wan22", image=image, project=project, key=uid(), prompt="Slow pan")
+        with (patch.dict(os.environ, WAVESPEED_ENABLED="1", WAVESPEED_CONFIGURED="1",
+                         MOLA_ADMIN_FREE="1", KIE_ENABLED="1"),
+              patch("storage.remote", return_value="bucket"), patch("storage.put"),
+              patch("storage.read", return_value=b"source"),
+              patch("storage.signed", return_value="https://signed.invalid/source"),
+              patch("wavespeed.balance", return_value=1),
+              patch("wavespeed.submit", return_value="task-22") as submit,
+              patch("kie.submit") as kie_submit):
+            self.assertEqual(self.a.post(route, json=body).status_code, 403)
+            with transaction() as d:
+                d.run("UPDATE users SET role='admin' WHERE id=:i", i=owner)
+            with patch.dict(os.environ, WAVESPEED_ENABLED="0"):
+                self.assertEqual(self.a.post(route, json=body).status_code, 503)
+            self.assertTrue(self.a.get("/api/me").json()["wavespeed_enabled"])
+            for invalid in (dict(audio=True), dict(image=None), dict(seconds=10), dict(model="other")):
+                self.assertEqual(self.a.post(route, json=body|invalid).status_code, 422)
+            job = self.a.post(route, json=body).json()["id"]
+            self.assertEqual(self.a.post(route, json=body).json()["id"], job)
+            self.assertFalse(tick())
+            self.assertTrue(tick(wave=True))
+            submit.assert_called_once_with({"prompt":"Slow pan", "image":"https://signed.invalid/source"})
+            kie_submit.assert_not_called()
+            with transaction() as d:
+                hold = d.one("SELECT estimate,status FROM provider_requests WHERE id=:i", i=job)
+                self.assertEqual(hold, {"estimate":5, "status":"submitted"})
+                d.run("UPDATE jobs SET lease=0 WHERE id=:i", i=job)
+            with patch("wavespeed.poll", return_value=b"video"), patch("wavespeed.validate"):
+                self.assertTrue(tick(wave=True))
+            with transaction() as d:
+                row = d.one("SELECT result,status FROM jobs WHERE id=:i", i=job)
+                self.assertEqual(row["status"], "complete")
+                self.assertTrue(row["result"])
+                self.assertIsNone(d.one("SELECT id FROM wallet_transactions"))
+            submit.side_effect = TimeoutError()
+            self.a.post(route, json=dict(body, key=uid())).raise_for_status()
+            self.assertTrue(tick(wave=True))
+            self.assertFalse(tick(wave=True))
+            self.assertEqual(submit.call_count, 2)
