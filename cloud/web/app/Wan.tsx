@@ -6,6 +6,7 @@ type Props = {
   visible:boolean, kie:boolean, wave:boolean, projects:Row[], images:Row[], jobs:Row[], available:number, free:boolean,
   request:(path:string,data:object)=>Promise<string>, library:()=>void
 }
+const PROMPT_LIMIT=3000
 const suggestions=[
   ["Slow push","Slowly push in toward the subject. Keep the subject sharp as the background softens."],
   ["Orbit","Glide around the subject in a gentle arc, with natural foreground parallax."],
@@ -31,6 +32,9 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
   const [audio,setAudio]=useState(true)
   const [prompt,setPrompt]=useState("")
   const [error,setError]=useState("")
+  const promptBox=useRef<HTMLTextAreaElement>(null)
+  const count=Array.from(prompt).length
+  const tooLong=count>PROMPT_LIMIT
   const [selected,setSelected]=useState("")
   const [pending,setPending]=useState(false)
   const [review,setReview]=useState("")
@@ -48,7 +52,7 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
   const active=history.find(j=>/^(kie|wave)_/.test(j.status))
   const shown=history.find(j=>j.id===selected)||(selected==="draft"?undefined:active||history[0])
   const spec=shown&&read(shown)
-  const blocked=!enabled?"Provider disabled":active?"Generation in progress":!chosen||creating?"Choose a project":needsImage&&!source?"Choose a source image":prompt.trim().length<2?"Add a prompt":available<amount?"Insufficient MOLA credits":""
+  const blocked=!enabled?"Provider disabled":active?"Generation in progress":!chosen||creating?"Choose a project":needsImage&&!source?"Choose a source image":tooLong?"Shorten your prompt":Array.from(prompt.trim()).length<2?"Add a prompt":available<amount?"Insufficient MOLA credits":""
   const fields={project:chosen?.id,prompt:prompt.trim(),image:needsImage?source?.id:null}
   const payload=eco?{...fields,model:"wan22"}:{...fields,seconds:secs,resolution:res,audio:!needsImage||audio}
   const body=JSON.stringify(payload)
@@ -92,9 +96,15 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
           <button type="button" aria-pressed={needsImage} onClick={()=>setText(false)}>Image to video</button>
           <button type="button" aria-pressed={!needsImage} disabled={eco} onClick={()=>setText(true)}>Text to video</button>
         </div>
+        {needsImage&&source&&<div className="lineup">
+          <span>Source image</span>
+          <button className="plain" type="button" disabled={pending} onClick={()=>{
+            setImage("");setSelected("draft");setError("")
+          }}>Remove photo</button>
+        </div>}
         {needsImage&&<div className="source-line">
-          <label className="attach">{source?<img alt="Source" src={"/api/assets/"+image+"/preview"}/>:"+ Upload image"}
-            <input aria-label="Upload source image" type="file" accept="image/jpeg,image/png" disabled={pending} onChange={e=>{
+          <label className="attach">{source?<><img alt="Source" src={"/api/assets/"+image+"/preview"}/><span className="replace-label">Replace</span></>:"+ Upload image"}
+            <input aria-label={source?"Replace photo":"Upload source image"} type="file" accept="image/jpeg,image/png" disabled={pending} onChange={e=>{
               const file=e.target.files?.[0];e.target.value=""
               if(!file)return
               if(file.size>5000000||!["image/jpeg","image/png"].includes(file.type)){setError("Use a JPG or PNG up to 5 MB.");return}
@@ -106,10 +116,27 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
             {images.map(i=><option key={i.id} value={i.id}>Image {i.id.slice(0,8)}</option>)}
           </select>
         </div>}
-        <label><span className="lineup">Prompt<small>{prompt.length} / 1500</small></span>
-          <textarea required minLength={2} maxLength={1500} rows={3} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Describe your scene, movement and light…"/>
-        </label>
-        <div className="suggestions">{suggestions.map(([title,copy])=><button type="button" key={title} onClick={()=>setPrompt(p=>(p.trim()+" "+copy).trim().slice(0,1500))}>+ {title}</button>)}</div>
+        <div>
+          <div className="lineup">
+            <label htmlFor="wan-prompt">Prompt</label>
+            <div className="prompt-tools">
+              <small id="prompt-count">{count} / {PROMPT_LIMIT}</small>
+              <button className="plain" type="button" disabled={!prompt||pending} onClick={()=>{
+                setPrompt("");setError("");promptBox.current?.focus()
+              }}>Clear prompt</button>
+            </div>
+          </div>
+          <textarea id="wan-prompt" ref={promptBox} required minLength={2} rows={4}
+            aria-describedby="prompt-count" aria-invalid={tooLong}
+            value={prompt} onChange={e=>setPrompt(e.target.value)}
+            placeholder="Describe your scene, movement and light…"/>
+          {tooLong&&<p role="alert">Remove {count-PROMPT_LIMIT} characters to fit the 3000 character limit.</p>}
+        </div>
+        <div className="suggestions">{suggestions.map(([title,copy])=>{
+          const next=(prompt.trim()+" "+copy).trim()
+          return <button type="button" key={title} disabled={Array.from(next).length>PROMPT_LIMIT}
+            onClick={()=>setPrompt(next)}>+ {title}</button>
+        })}</div>
         {eco?<p>720p image animation. WaveSpeed sets the duration and audio.</p>:<div className="choices">
           <label>Resolution<select value={res} onChange={e=>setRes(e.target.value)}><option>720p</option><option>1080p</option></select></label>
           <label>Duration<select value={secs} onChange={e=>setSecs(Number(e.target.value))}>{[5,10,15].map(n=><option key={n} value={n}>{n} sec</option>)}</select></label>
@@ -118,7 +145,12 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
         <div className="lineup estimate"><span>Estimate</span><b>{price} · {amount} MOLA</b></div>
         {error&&<p role="alert">{error}</p>}
         <button className="primary-button" disabled={pending||!!blocked}>{pending?"Saving…":blocked||"Review generation →"}</button>
-        {!enabled&&<p>Start the {provider} worker to enable paid generation.</p>}
+        {!enabled&&<div className="worker-help">
+          <b>{provider} is off</b>
+          <p>Copy your prompt before restarting. In the Codespaces cloud folder, run</p>
+          <code>bash video-studio.sh live {eco?"wavespeed":"kie"}</code>
+          <p>Type ENABLE to start paid processing. Queued jobs may incur charges.</p>
+        </div>}
       </form>
     </section>
     <div className="screen-column">

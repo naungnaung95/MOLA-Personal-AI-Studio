@@ -107,3 +107,9 @@ body .sidebar{background:#101e25;border:0;overflow-y:auto;flex-basis:216px;width
  .topbar .mobile-signout{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:#eef3f4}
  .sidebar .nav-group{min-width:0}
 }
+
+.director .prompt-tools{display:flex;align-items:center;gap:12px}
+.director textarea[aria-invalid=true]{border-color:var(--danger)}
+.director .replace-label{position:absolute;bottom:0;inset-inline:0;background:#10212dce;color:white;text-align:center;font-size:12px}
+.director .worker-help{display:grid;gap:6px;padding:12px 14px;background:#fff8e9;border-radius:10px;color:#755113;font-size:13px}
+.director .worker-help code{font-size:13px;color:var(--ink);overflow-wrap:anywhere;user-select:all}

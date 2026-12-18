@@ -3,6 +3,18 @@ import unittest
 from uuid import uuid4
 import kie
 class TestKie(unittest.TestCase):
+ def test_3000_character_prompts(self):
+  from wavespeed import WaveRequest
+  from pydantic import ValidationError
+  for cls,options in [(kie.WanRequest,{}),(kie.WanRequest,{"image":uuid4()}),
+                      (WaveRequest,{"model":"wan22","image":uuid4()})]:
+   with self.subTest(model=cls.__name__,image="image" in options):
+    args=dict(key=uuid4(),project=uuid4(),**options)
+    prompt="က"*2999+"🎬"
+    task=cls(**args,prompt=prompt).task("https://signed.invalid/image")
+    self.assertEqual(task.get("input",task)["prompt"],prompt)
+    with self.assertRaises(ValidationError):
+     cls(**args,prompt=prompt+"x")
  def test_price_table(self):
   for res,expect in [("720p",(40,4,70,7)),("1080p",(60,6,105,11))]:
    i,p,t,q=expect
