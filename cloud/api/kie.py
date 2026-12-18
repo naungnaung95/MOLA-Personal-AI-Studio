@@ -68,11 +68,15 @@ def download(raw):
             if len(b)+len(chunk)>100_000_000: raise ValueError("Video exceeds size limit")
             b.extend(chunk)
     return bytes(b)
-def validate(data,spec):
+def probe_mp4(data):
     if data[4:8]!=b"ftyp": raise ValueError("Expected MP4")
     with tempfile.NamedTemporaryFile(suffix=".mp4") as f:
         f.write(data); f.flush()
         meta=json.loads(subprocess.check_output(["ffprobe","-v","error","-protocol_whitelist","file","-f","mov","-show_streams","-show_format","-of","json",f.name],stderr=subprocess.DEVNULL,timeout=20))
+    return meta
+
+def validate(data,spec):
+    meta=probe_mp4(data)
     v=next(s for s in meta["streams"] if s["codec_type"]=="video")
     a=[s for s in meta["streams"] if s["codec_type"]=="audio"]
     if min(v["width"],v["height"])!=int(spec.resolution[:-1]) or abs(float(meta["format"]["duration"])-spec.seconds)>.75 or bool(a)!=spec.audio:

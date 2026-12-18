@@ -4,7 +4,7 @@ import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useId,useState,FormEvent} from "react"
 
-type User = {admin_free?:boolean,kie_enabled?:boolean,ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
+type User = {wavespeed_enabled?:boolean,admin_free?:boolean,kie_enabled?:boolean,ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
 type Item = {id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
   amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
@@ -325,7 +325,7 @@ export default function Home(){
               {rows("projects").length>0&&<div className="project-count"><span className="mini-status-dot"/>{rows("projects").length} saved project{rows("projects").length===1?"":"s"} in your studio</div>}
             </section>
 
-            {user.role==="admin"&&user.kie_enabled&&<Wan projects={rows("projects")} images={images} jobs={rows("jobs")} available={available} free={!!user.admin_free} send={async payload=>{if(busy)return false;setBusy(true);try{await api("admin/wan",payload);setNote("Wan generation queued. Track it in History.");await refresh();return true}catch(e){setNote(String(e));return false}finally{setBusy(false)}}}/>}
+            {user.role==="admin"&&(user.kie_enabled||user.wavespeed_enabled)&&<Wan kie={!!user.kie_enabled} wave={!!user.wavespeed_enabled} projects={rows("projects")} images={images} jobs={rows("jobs")} available={available} free={!!user.admin_free} send={async payload=>{if(busy)return false;setBusy(true);try{await api("admin/wan",payload);setNote("Wan generation queued. Track it in History.");await refresh();return true}catch(e){setNote(String(e));return false}finally{setBusy(false)}}}/>}
             <section className="content-card storyboard-card">
               <div className="section-heading">
                 <span className="step-number">02</span>
@@ -484,7 +484,7 @@ export default function Home(){
               <div><span className="eyebrow light-eyebrow">YOUR MOLA BALANCE</span><h2>{available} <small>credits</small></h2><p>{user.reserved} credits currently held for exports.</p></div>
               <span className="wallet-art"><Glyph name="wallet"/></span>
             </section>
-            {user.admin_free ? <section className="content-card"><h2>Admin Free Generation Mode</h2><p>Video generation and exports use 0 MOLA credits. KIE and fal still charge the connected provider accounts.</p></section> : <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>Contact the MOLA team for pricing and manual credit support.</p></div></div>
+            {user.admin_free ? <section className="content-card"><h2>Admin Free Generation Mode</h2><p>Video generation and exports use 0 MOLA credits. WaveSpeed, KIE and fal still charge the connected provider accounts.</p></section> : <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>Contact the MOLA team for pricing and manual credit support.</p></div></div>
               <p className="wallet-warning">MOLA is currently in its pilot stage. Do not send real money.</p>
               <p>Your MOLA ID · <code>{user.id}</code></p>
               <a className="telegram" aria-label="Contact @MOLA_Suppor_t on Telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact MOLA Support on Telegram <Glyph name="arrow"/></a>

@@ -155,3 +155,6 @@ Next action after the owner-approved pilot merge is to validate private staging 
 ## Admin Free Generation Mode
 
 The backend grants the optional MOLA_ADMIN_FREE waiver to admins at queue time. The Studio and Wallet display the waiver. KIE and fal activation, estimates and provider holds remain separate.
+
+## Wan 2.2 5B
+Added the optional WaveSpeed admin model to Studio. The dedicated worker checks the USD balance, reserves five cents, submits one signed image and prompt, polls the prediction and stores validated MP4 output in the Library. WaveSpeed is disabled by default. The existing KIE trial and Wan 2.6 keep their original queue.

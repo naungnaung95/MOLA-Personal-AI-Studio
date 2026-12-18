@@ -124,3 +124,6 @@ The Storyboard export must support both common distribution formats without chan
 ## Admin wallet policy
 
 Persist the waiver on each job so a retry or a later configuration change cannot release a nonexistent hold or skip a previously reserved charge. The server determines eligibility from the current account role. Provider budgets still apply because external generation costs money.
+
+## WaveSpeed model selection
+Separate worker profiles isolate provider keys and prevent either worker from claiming the other's jobs. The fixed 720p image endpoint accepts no duration or audio controls. Keep uncertain submissions for invoice review because a second POST could incur another charge. The output downloader pins a public address while preserving HTTPS hostname verification.

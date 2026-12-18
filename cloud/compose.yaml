@@ -38,6 +38,8 @@ services:
       <<: *common_env
       MOLA_AI_VIDEO: ${MOLA_AI_VIDEO:-0}
       MOLA_ADMIN_FREE: ${MOLA_ADMIN_FREE:-0}
+      WAVESPEED_ENABLED: ${WAVESPEED_ENABLED:-0}
+      WAVESPEED_CONFIGURED: ${WAVESPEED_API_KEY:+1}
       FAL_CONFIGURED: ${FAL_KEY:+1}
       KIE_ENABLED: ${KIE_ENABLED:-0}
     healthcheck:
@@ -68,6 +70,16 @@ services:
       <<: *common_env
       KIE_ENABLED: ${KIE_ENABLED:-0}
       KIE_API_KEY: ${KIE_API_KEY:-}
+  wavespeed_worker:
+    <<: *app
+    profiles: ["wavespeed"]
+    command: ["python", "kie_worker.py"]
+    restart: "no"
+    environment:
+      <<: *common_env
+      WAN_PROVIDER: wavespeed
+      WAVESPEED_ENABLED: ${WAVESPEED_ENABLED:-0}
+      WAVESPEED_API_KEY: ${WAVESPEED_API_KEY:-}
   backup:
     profiles: ["backups"]
     build: ./backup
