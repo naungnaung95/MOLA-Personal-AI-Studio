@@ -1,6 +1,5 @@
 /* MOLA / film workspace */
 :root{--canvas:#f3f5f6;--ink:#18252c;--muted:#53646f;--line:#dce3e5;--accent:#08796c;--accent-dark:#075c53;--accent-soft:#e5f6f1;--shadow:0 3px 10px #19293905}
-html body *:not(svg):not(path){font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif!important}
 body .sidebar{background:#101e25;border:0;overflow-y:auto;flex-basis:216px;width:216px;padding:26px 14px 18px;color:#eef5f7}
 .sidebar .brand-mark{background:#8ee8cf;color:#122932}
 .sidebar .brand-copy b,.sidebar .profile-copy b{color:white}
