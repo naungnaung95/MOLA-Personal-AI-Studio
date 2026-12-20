@@ -20,6 +20,27 @@ case "$mode" in
     fi
     ;;
 esac
+# Compose can return before the gateway accepts connections. Discard partial responses.
+preview_get() {
+  local attempt body
+  for attempt in {1..10}; do
+    if body=$(curl --noproxy '*' --connect-timeout 2 --max-time 5 -fsS "http://127.0.0.1:8080$1"); then
+      printf '%s' "$body"
+      return 0
+    fi
+    if (( attempt < 10 )); then sleep 2; fi
+  done
+  echo "Gateway check failed for $1. Inspect docker logs --tail 20 mola-preview-gateway-1" >&2
+  return 1
+}
+verify_creator() {
+  local health html
+  health=$(preview_get /api/health) || return 1
+  printf '%s\n' "$health"
+  html=$(preview_get /) || return 1
+  [[ "$html" == *'data-creator="profiles"'* ]] || { echo "Unexpected UI on port 8080."; exit 1; }
+  printf '\nCreator UI verified. Keep port 8080 private.\n%s\n' "$MOLA_PREVIEW"
+}
 compose() {
   docker compose --project-directory "$PWD" -p mola-preview -f - "$@" <<'YAML'
 name: mola-preview
@@ -150,8 +171,8 @@ start|live)
     compose logs --tail 12 backend
     exit 1
   }
-  curl --retry 6 --retry-connrefused --max-time 15 -fsS http://127.0.0.1:8080/api/health
-  curl --retry 3 --max-time 15 -fsS http://127.0.0.1:8080/ -o /dev/null
+  preview_get /api/health
+  preview_get / >/dev/null
   printf '\nPreview ready. Keep port 8080 Private.\n%s\n' "$MOLA_PREVIEW"
   ;;
 creator)
@@ -163,10 +184,10 @@ creator)
   fi
   compose config --quiet
   compose up --build -d --wait --wait-timeout 180 backend frontend gateway render_worker
-  curl --retry 6 --retry-connrefused --max-time 15 -fsS http://127.0.0.1:8080/api/health
-  html=$(curl --retry 6 --retry-all-errors --max-time 15 -fsS http://127.0.0.1:8080/)
-  [[ "$html" == *'data-creator="profiles"'* ]] || { echo "Unexpected UI on port 8080."; exit 1; }
-  printf '\nCreator UI verified. Keep port 8080 private.\n%s\n' "$MOLA_PREVIEW"
+  verify_creator
+  ;;
+verify)
+  verify_creator
   ;;
 admin)
   # Only the authenticated first account can be promoted. No password in arguments.
@@ -196,5 +217,5 @@ print("Admin verified. Sign in again.")
   ;;
 status) compose --profile "*" ps -a ;;
 stop) compose --profile "*" down -t 120 ;;
-*) echo 'Usage: bash video-studio.sh [start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
+*) echo 'Usage: bash video-studio.sh [verify|creator|start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
 esac
