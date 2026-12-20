@@ -34,7 +34,8 @@ async function api(path:string, data?:object, initial=false, method?:"GET"|"POST
 }
 
 const creditPacks=[50,100,250,500,1000]
-const pilotKyatsPerCredit=5000 / 10
+const creditsPerUsdt=10
+const pilotKyatsPerCredit=5000 / creditsPerUsdt
 
 function PaymentSimulator(){
   const [busy,setBusy]=useState(false)
@@ -549,24 +550,27 @@ export default function Home(){
               <div><span className="eyebrow light-eyebrow">YOUR MOLA BALANCE</span><h2>{available} <small>credits</small></h2><p>{user.reserved} credits currently held for exports.</p></div>
               <span className="wallet-art"><Glyph name="wallet"/></span>
             </section>
-            {user.role==="admin"&&<PaymentSimulator/>}
-            {user.admin_free ? <section className="content-card"><h2>Admin credit waiver</h2><p>Video generation and exports use 0 MOLA credits. WaveSpeed, KIE and fal still charge the connected provider accounts.</p></section> : <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>KPay purchases are handled manually through Telegram.</p></div></div>
+            {user.admin_free && <section className="content-card"><h2>Admin credit waiver</h2><p>Video generation and exports use 0 MOLA credits. WaveSpeed, KIE and fal still charge the connected provider accounts.</p></section>}
+            <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>KPay via Telegram · USDT is for testing only.</p></div></div>
               <p className="wallet-warning">Preview prices only. Do not send real money.</p>
-              <table aria-label="KPay credit packages" style={{width:"100%",borderCollapse:"collapse",fontVariantNumeric:"tabular-nums"}}>
+              <table aria-label="MOLA credit packages" style={{width:"100%",borderCollapse:"collapse",fontVariantNumeric:"tabular-nums",fontSize:"clamp(13px, 3.5vw, 15px)"}}>
                 <thead><tr>
-                  <th scope="col" style={{textAlign:"left",paddingBlock:10}}>MOLA credits</th>
-                  <th scope="col" style={{textAlign:"right",paddingBlock:10}}>Price in kyats</th>
+                  <th scope="col" style={{textAlign:"left",paddingBlock:10}}>Credits</th>
+                  <th scope="col" style={{textAlign:"right",paddingBlock:10}}>KPay · Kyats</th>
+                  <th scope="col" style={{textAlign:"right",paddingBlock:10}}>Crypto · USDT</th>
                 </tr></thead>
                 <tbody>{creditPacks.map(n=><tr key={n} style={{borderTop:"1px solid #879b973d"}}>
                   <th scope="row" style={{textAlign:"left",paddingBlock:12,fontWeight:500}}>{n.toLocaleString("en-US")}</th>
                   <td style={{textAlign:"right",paddingBlock:12,fontWeight:700}}>{(n*pilotKyatsPerCredit).toLocaleString("en-US")} Ks</td>
+                  <td style={{textAlign:"right",paddingBlock:12,fontWeight:700,color:"var(--accent-dark)"}}>{n/creditsPerUsdt} USDT</td>
                 </tr>)}</tbody>
               </table>
-              <p>Message @MOLA_Suppor_t with your package and MOLA ID. Support verifies each payment before adding credits.</p>
-              <p>Your MOLA ID · <code>{user.id}</code></p>
+              <p>For KPay, message @MOLA_Suppor_t with your package and MOLA ID. Support verifies payments manually.</p>
+              <p>Your MOLA ID · <code style={{overflowWrap:"anywhere"}}>{user.id}</code></p>
               <a className="telegram" aria-label="Contact @MOLA_Suppor_t on Telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact MOLA Support on Telegram <Glyph name="arrow"/></a>
               <p className="fine-print">Never share your KPay PIN, one-time code, MOLA password or recovery code.</p>
-            </section>}
+            </section>
+            {user.role==="admin"&&<PaymentSimulator/>}
             {rows("manual").length>0&&<section className="content-card"><h2>Manual transactions</h2>{rows("manual").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.reference} · {a.amount_mmk} MMK · {a.delta} credits</article>)}</section>}
             {rows("payments").length>0&&<section className="content-card"><h2>Payments</h2>{rows("payments").map(a=><article key={a.id}>{a.reference} · {a.status}</article>)}</section>}
             {rows("wallet_transactions").length>0&&<section className="content-card"><h2>Credit activity</h2>{rows("wallet_transactions").map(a=><article key={a.id}>{a.event.split(":")[0]} · change {a.delta} · held change {a.held}</article>)}</section>}
