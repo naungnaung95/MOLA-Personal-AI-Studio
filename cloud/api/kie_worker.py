@@ -1,5 +1,6 @@
 """Persisted Wan worker with isolated provider queues. Never resubmits an ambiguous createTask."""
 import json,logging,os,time
+import wan_errors
 import kie,providers,storage,wavespeed
 from db import now,transaction
 from main import credit,event,store_asset
@@ -25,58 +26,112 @@ def prepare(row, wave=False):
         if len(content)>10_000_000: raise ValueError("Image too large")
         url=storage.signed(key,ttl=1800,inline=True,content_type="image/jpeg")
     return spec,spec.task(url)
+
+def fail(db, row, reason, *, unbilled=False):
+    """Caller locks a nonterminal job. Both ledger updates commit with the failure."""
+    logging.warning("Wan job %s failed. %s", row["id"], wan_errors.message(reason))
+    event(db, row["id"], wan_errors.PREFIX + reason)
+    finish(db, row, provider_failed=unbilled)
+
+
+def submission_error(key, sending, reason, *, unbilled=False):
+    with transaction() as d:
+        row = d.one("SELECT * FROM jobs WHERE id=:i AND status=:s"+d.lock, i=key, s=sending)
+        if row:
+            fail(d, row, reason, unbilled=unbilled)
+
+
+def recover_stale(db, row):
+    """Caller holds the expired sending job. Never repeat a potentially paid POST."""
+    invoice = db.one("SELECT external_id FROM provider_requests WHERE id=:i"+db.lock, i=row["id"])
+    if invoice and invoice["external_id"] and now()-row["created"] <= 3600:
+        transition(db, row["id"], row["status"].replace("_sending", "_waiting"), 30)
+    else:
+        fail(db, row, "unknown")
+
+
+def sweep_stale():
+    # Also works when the provider is disabled or the CLI trial has exited.
+    with transaction() as db:
+        rows = db.rows("""SELECT * FROM jobs WHERE status IN ('kie_sending','wave_sending')
+                          AND lease<=:n ORDER BY lease LIMIT 50""" +
+                       (" FOR UPDATE SKIP LOCKED" if db.lock else ""), n=now())
+        for row in rows:
+            recover_stale(db, row)
+        return len(rows)
+
+
 def start(row, wave=False):
     prefix = "wave" if wave else "kie"
     queued, sending, waiting = (prefix + suffix for suffix in ("_queued","_sending","_waiting"))
     provider = wavespeed if wave else kie
-    k=row["id"]
+    k = row["id"]
+    stage = "source"
     try:
-        spec,task=prepare(row, wave)
-        if wave:
-            cents = wavespeed.CENTS
-            if wavespeed.balance() < cents / 100:
-                raise ValueError("Insufficient WaveSpeed balance")
-        else:
-            units,_=spec.cost()
-            cents=(units+1)//2
-            if kie.balance()<units: raise ValueError("Insufficient Kie balance")
-    except Exception as e:
-        logging.warning("Wan preflight failed (%s)",type(e).__name__)
-        with transaction() as d:
-            r=d.one("SELECT * FROM jobs WHERE id=:i AND status=:status"+d.lock,i=k,status=queued)
-            if r: finish(d,r)
+        spec, task = prepare(row, wave)
+        stage = "preflight"
+        units = wavespeed.CENTS / 100 if wave else spec.cost()[0]
+        cents = wavespeed.CENTS if wave else (units+1)//2
+        if provider.balance() < units:
+            submission_error(k, queued, "balance")
+            return
+    except Exception as exc:
+        submission_error(k, queued, wan_errors.reason(exc, stage))
         return
     with transaction() as d:
-        user=d.one("SELECT * FROM users WHERE id=:o"+d.lock,o=row["owner"])
-        r=d.one("SELECT * FROM jobs WHERE id=:i AND status=:status"+d.lock,i=k,status=queued)
-        if not r:return
-        if user["role"]!="admin" or user["suspended"]: finish(d,r); return
-        try: providers.reserve_in(d,k,cents)
-        except ValueError: finish(d,r); return
-        transition(d,k,sending,10,180)
+        user = d.one("SELECT * FROM users WHERE id=:o"+d.lock, o=row["owner"])
+        r = d.one("SELECT * FROM jobs WHERE id=:i AND status=:s"+d.lock, i=k, s=queued)
+        if not r:
+            return
+        if user["role"] != "admin" or user["suspended"]:
+            fail(d, r, "access")
+            return
+        try:
+            providers.reserve_in(d, k, cents)
+        except ValueError:
+            fail(d, r, "budget")
+            return
+        transition(d, k, sending, 10, 180)
+    if k == TRIAL:
+        try:
+            storage.client().put_object(Bucket=storage.remote(), Key="mola-trials/wan-40-v1",
+                                        Body=b"claimed", IfNoneMatch="*")
+        except Exception:
+            # A previous claim may have reached the provider. Preserve the invoice.
+            submission_error(k, sending, "marker")
+            return
     try:
-        if k == TRIAL:
-            storage.client().put_object(Bucket=storage.remote(),Key="mola-trials/wan-40-v1",Body=b"claimed",IfNoneMatch="*")
-        tid=provider.submit(task)
-    except Exception as e:
-        logging.warning("Wan submission uncertain (%s); not resubmitting",type(e).__name__)
+        tid = provider.submit(task)
+    except Exception as exc:
+        rejected = isinstance(exc, wan_errors.ProviderError) and exc.rejected
+        submission_error(k, sending, wan_errors.reason(exc, "unknown"), unbilled=rejected)
         return
     with transaction() as d:
-        d.run("UPDATE provider_requests SET external_id=:e,status='submitted' WHERE id=:i AND status='uncertain'",i=k,e=tid)
-        r=d.one("SELECT * FROM jobs WHERE id=:i"+d.lock,i=k)
-        if r and r["status"]==sending: transition(d,k,waiting,30,10)
+        # Consistent lock order for the worker, stale cleanup and invoice review.
+        r = d.one("SELECT status FROM jobs WHERE id=:i"+d.lock, i=k)
+        d.run("""UPDATE provider_requests SET external_id=:e,
+                 status=CASE WHEN status='uncertain' THEN 'submitted' ELSE status END
+                 WHERE id=:i AND external_id IS NULL""", i=k, e=tid)
+        if r and r["status"] == sending:
+            transition(d, k, waiting, 30, 10)
+
 def tick(trial=False, *, wave=False):
     if trial and wave:
         raise ValueError("The trial is KIE only")
     if not trial and os.getenv("WAVESPEED_ENABLED" if wave else "KIE_ENABLED")!="1":return False
     queued, waiting = ("wave_queued","wave_waiting") if wave else ("kie_queued","kie_waiting")
+    sending = "wave_sending" if wave else "kie_sending"
     with transaction() as d:
         scope = "id=:trial" if trial else "id<>:trial"
-        r=d.one(f"""SELECT * FROM jobs WHERE {scope} AND status IN (:queued,:waiting) AND lease<=:n
-                   ORDER BY lease,created LIMIT 1"""+(" FOR UPDATE SKIP LOCKED" if d.lock else ""),trial=TRIAL,n=now(),queued=queued,waiting=waiting)
+        r=d.one(f"""SELECT * FROM jobs WHERE {scope} AND status IN (:queued,:waiting,:sending) AND lease<=:n
+                   ORDER BY lease,created LIMIT 1"""+(" FOR UPDATE SKIP LOCKED" if d.lock else ""),trial=TRIAL,n=now(),queued=queued,waiting=waiting,sending=sending)
         if not r:return False
+        if r["status"] == sending:
+            recover_stale(d, r)
+            return True
         if now()-r["created"]>3600:
-            finish(d,r); return True
+            fail(d, r, "timeout")
+            return True
         d.run("UPDATE jobs SET lease=:l WHERE id=:i",l=now()+120,i=r["id"])
         inv=d.one("SELECT external_id FROM provider_requests WHERE id=:i",i=r["id"]) if r["status"]==waiting else None
     if r["status"]==queued:start(r, wave);return True
@@ -92,7 +147,10 @@ def tick(trial=False, *, wave=False):
             cur=d.one("SELECT * FROM jobs WHERE id=:i AND status=:status"+d.lock,i=r["id"],status=waiting)
             if cur:
                 if data is None:d.run("UPDATE jobs SET lease=:l WHERE id=:i",l=now()+10,i=r["id"])
-                else:finish(d,cur,data,provider_failed=data is False and not wave)
+                elif data is False:
+                    fail(d, cur, "failed", unbilled=not wave)
+                else:
+                    finish(d, cur, data)
     except Exception as e:logging.warning("Kie poll retry (%s)",type(e).__name__)
     return True
 if __name__=="__main__":

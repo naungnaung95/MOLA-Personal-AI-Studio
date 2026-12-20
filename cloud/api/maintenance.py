@@ -33,11 +33,16 @@ def sweep():
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    from kie_worker import sweep_stale
+    next_audit = 0
     while True:
         try:
-            counts = sweep()
-            alert = counts["wallet_mismatches"] or counts["budget_mismatches"]
-            logging.log(logging.ERROR if alert else logging.INFO, json.dumps(counts))
+            sweep_stale()
+            if time.monotonic() >= next_audit:
+                counts = sweep()
+                next_audit = time.monotonic() + 3600
+                alert = counts["wallet_mismatches"] or counts["budget_mismatches"]
+                logging.log(logging.ERROR if alert else logging.INFO, json.dumps(counts))
         except Exception as error:
             logging.error(json.dumps({"maintenance_error": type(error).__name__}))
-        time.sleep(3600)
+        time.sleep(60)

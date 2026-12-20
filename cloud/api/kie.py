@@ -3,6 +3,7 @@ import os, json, re, subprocess, tempfile
 from typing import Literal
 from uuid import UUID
 import httpx
+from wan_errors import check_response
 from pydantic import BaseModel, ConfigDict, Field
 
 BASE="https://api.kie.ai/api/v1"
@@ -40,8 +41,7 @@ def request(path,**kw):
         raise ValueError("Invalid Kie API key configuration")
     with httpx.Client(timeout=30,trust_env=False,follow_redirects=False) as c:
         r=c.request("POST" if "json" in kw else "GET",BASE+path,headers={"Authorization":"Bearer "+key},**kw)
-        r.raise_for_status(); body=r.json()
-    if body.get("code")!=200: raise RuntimeError("Kie API rejected the request")
+        body = check_response(r, kie=True)
     return body["data"]
 def balance():
     n=request("/chat/credit")
