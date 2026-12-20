@@ -1,5 +1,7 @@
 import json
 import logging
+import os
+from threading import Thread
 import shutil
 import subprocess
 import time
@@ -167,7 +169,23 @@ def tick():
     return True
 
 
+def preview_recovery():
+    # video-studio.sh runs this renderer even without provider profiles.
+    # Use a separate DB transaction so FFmpeg cannot delay expired lease checks.
+    from kie_worker import sweep_stale
+    while True:
+        try:
+            recovered = sweep_stale()
+            if recovered:
+                logging.info("Recovered %d expired Wan submissions", recovered)
+        except Exception as exc:
+            logging.warning("Preview recovery failed (%s)", type(exc).__name__)
+        time.sleep(60)
+
+
 if __name__=="__main__":
+    if os.getenv("MOLA_WORKER") == "render":
+        Thread(target=preview_recovery, daemon=True, name="wan-recovery").start()
     while True:
         if not tick():
             time.sleep(3)

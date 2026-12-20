@@ -1,7 +1,8 @@
 "use client"
+import {pausedReason} from "./wanStatus"
 import {useRef,useState, type FormEvent} from "react"
 
-type Row = {failure?:string,review?:boolean,id:string,name:string,payload?:string,status:string,result:string,progress?:number,created:number}
+type Row = {lease?:number,failure?:string,review?:boolean,id:string,name:string,payload?:string,status:string,result:string,progress?:number,created:number}
 type Props = {
   visible:boolean, kie:boolean, wave:boolean, projects:Row[], images:Row[], jobs:Row[], available:number, free:boolean,
   request:(path:string,data:object)=>Promise<string>, library:()=>void
@@ -14,10 +15,11 @@ const suggestions=[
 function read(job:Row){
   try {return JSON.parse(job.payload||"{}")||{}} catch{return {}}
 }
-function stage(job:Row){
+function stage(job:Row,kie:boolean,wave:boolean){
   if(job.review)return "Invoice review needed"
   const suffix=job.status.replace(/^(wave|kie)_/,"")
-  if(suffix==="sending"&&Date.now()/1000-job.created>180)return "Check provider before retrying"
+  const paused=pausedReason(job,kie,wave)
+  if(paused)return paused
   return ({queued:"Queued",sending:"Submitting",waiting:"Processing",complete:job.result?"Ready":"Expired",failed:"Failed"} as Record<string,string>)[suffix]||suffix
 }
 export default function Wan({visible,kie,wave,projects,images,jobs,available,free,request,library}:Props){
@@ -128,8 +130,8 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
           {shown&&<button className="plain" onClick={()=>setSelected("draft")}>Show draft</button>}</div>
         <div className="frame">
           {shown?.result?visible?<video key={shown.result} controls playsInline preload="metadata" src={"/api/assets/"+shown.result+"/preview"}/>:null:
-          shown?<div className="job-display" role="status"><b>{stage(shown)}</b>
-            {shown.status==="failed"?<p>{shown.failure||"Check provider history before submitting again."}
+          shown?<div className="job-display" role="status"><b>{stage(shown,kie,wave)}</b>
+            {pausedReason(shown,kie,wave)?<p>Check provider history before retrying. This view does not submit another request.</p>:shown.status==="failed"?<p>{shown.failure||"Check provider history before submitting again."}
               {shown.failure&&spec.credits>0&&" MOLA hold released."}
               {shown.review&&" Check Admin → Invoice review."}</p>:shown.status==="complete"?<p>This file is no longer available.</p>:<>
             <progress value={shown.progress||0} max="100"/><span>{shown.progress||0}% · Job progress</span></>}</div>:
@@ -141,7 +143,7 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
       <section className="deck recent">
         <div className="lineup"><h2>Recent generations</h2><small>Latest {Math.min(history.length,5)}</small></div>
         {!history.length?<p>Your first video will appear here. Select a project and add a prompt to get started.</p>:history.slice(0,5).map(job=><button className="take" aria-pressed={shown?.id===job.id} key={job.id} onClick={()=>setSelected(job.id)}>
-          <span><b>{read(job).prompt}</b><small>{read(job).model==="wan22"?"WaveSpeed":"KIE"} · {new Date(job.created*1000).toLocaleString()}</small></span><strong>{stage(job)}</strong>
+          <span><b>{read(job).prompt}</b><small>{read(job).model==="wan22"?"WaveSpeed":"KIE"} · {new Date(job.created*1000).toLocaleString()}</small></span><strong>{stage(job,kie,wave)}</strong>
         </button>)}
       </section>
     </div>
