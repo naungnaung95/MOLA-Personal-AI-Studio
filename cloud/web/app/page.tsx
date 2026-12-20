@@ -33,6 +33,9 @@ async function api(path:string, data?:object, initial=false, method?:"GET"|"POST
   return res.json().catch(()=>{throw Error("Unexpected response ("+path.split("/")[0]+"). Reopen the preview.")})
 }
 
+const creditPacks=[50,100,250,500,1000]
+const pilotKyatsPerCredit=400
+
 function PaymentSimulator(){
   const [busy,setBusy]=useState(false)
   const [result,setResult]=useState("")
@@ -58,10 +61,10 @@ function PaymentSimulator(){
     <form onSubmit={run} onChange={()=>setResult("")}>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,marginBottom:16}}>
         <label>Method<select disabled={busy} name="method">
-          <option value="kbzpay">KBZPay · MMK</option><option value="usdt">USDT · simulated</option>
+          <option value="kbzpay">Manual KPay · MMK</option><option value="usdt">USDT · simulated</option>
         </select></label>
         <label>MOLA credits<select disabled={busy} name="credits">
-          {[50,100,250,500,1000].map(n=><option key={n} value={n}>{n}</option>)}
+          {creditPacks.map(n=><option key={n} value={n}>{n}</option>)}
         </select></label>
         <label>Payment scenario<select disabled={busy} name="scenario">
           <option value="confirmed">Confirmed</option><option value="pending">Pending</option>
@@ -547,11 +550,22 @@ export default function Home(){
               <span className="wallet-art"><Glyph name="wallet"/></span>
             </section>
             {user.role==="admin"&&<PaymentSimulator/>}
-            {user.admin_free ? <section className="content-card"><h2>Admin credit waiver</h2><p>Video generation and exports use 0 MOLA credits. WaveSpeed, KIE and fal still charge the connected provider accounts.</p></section> : <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>Contact the MOLA team for pricing and manual credit support.</p></div></div>
-              <p className="wallet-warning">MOLA is currently in its pilot stage. Do not send real money.</p>
+            {user.admin_free ? <section className="content-card"><h2>Admin credit waiver</h2><p>Video generation and exports use 0 MOLA credits. WaveSpeed, KIE and fal still charge the connected provider accounts.</p></section> : <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>KPay purchases are handled manually through Telegram.</p></div></div>
+              <p className="wallet-warning">Preview prices only. Do not send real money.</p>
+              <table aria-label="KPay credit packages" style={{width:"100%",borderCollapse:"collapse",fontVariantNumeric:"tabular-nums"}}>
+                <thead><tr>
+                  <th scope="col" style={{textAlign:"left",paddingBlock:10}}>MOLA credits</th>
+                  <th scope="col" style={{textAlign:"right",paddingBlock:10}}>Price in kyats</th>
+                </tr></thead>
+                <tbody>{creditPacks.map(n=><tr key={n} style={{borderTop:"1px solid #879b973d"}}>
+                  <th scope="row" style={{textAlign:"left",paddingBlock:12,fontWeight:500}}>{n.toLocaleString("en-US")}</th>
+                  <td style={{textAlign:"right",paddingBlock:12,fontWeight:700}}>{(n*pilotKyatsPerCredit).toLocaleString("en-US")} Ks</td>
+                </tr>)}</tbody>
+              </table>
+              <p>Message @MOLA_Suppor_t with your package and MOLA ID. Support verifies each payment before adding credits.</p>
               <p>Your MOLA ID · <code>{user.id}</code></p>
               <a className="telegram" aria-label="Contact @MOLA_Suppor_t on Telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact MOLA Support on Telegram <Glyph name="arrow"/></a>
-              <p className="fine-print">Share your MOLA ID in the chat. Never share your password or recovery code. No receipt upload is required.</p>
+              <p className="fine-print">Never share your KPay PIN, one-time code, MOLA password or recovery code.</p>
             </section>}
             {rows("manual").length>0&&<section className="content-card"><h2>Manual transactions</h2>{rows("manual").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.reference} · {a.amount_mmk} MMK · {a.delta} credits</article>)}</section>}
             {rows("payments").length>0&&<section className="content-card"><h2>Payments</h2>{rows("payments").map(a=><article key={a.id}>{a.reference} · {a.status}</article>)}</section>}
