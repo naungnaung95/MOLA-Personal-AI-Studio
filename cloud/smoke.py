@@ -169,6 +169,23 @@ def smoke():
             scene_preview = page.locator(".scene-row img")
             expect(scene_preview).to_be_visible()
             expect(scene_preview).to_have_js_property("naturalWidth", 32)
+            monitor = page.get_by_role("region", name="Storyboard preview")
+            expect(monitor.locator(".monitor-frame.vertical")).to_be_visible()
+            assert page.locator("#storyboard-export").evaluate(
+                "form => !!new FormData(form).get('project')")
+            page.get_by_placeholder("Add a short caption…").fill("Opening scene")
+            expect(monitor.locator(".monitor-caption")).to_have_text("Opening scene")
+            choice.click()
+            monitor.get_by_role("button", name="Preview scene 2").click()
+            expect(monitor.get_by_role("slider")).to_have_value("4")
+            monitor.get_by_role("button", name="Play preview").click()
+            expect(monitor.get_by_role("button", name="Pause preview")).to_be_visible()
+            monitor.get_by_role("button", name="Pause preview").click()
+            ratio.select_option("16:9")
+            expect(monitor.locator(".monitor-frame.vertical")).to_have_count(0)
+            for width in (375, 1280):
+                page.set_viewport_size({"width": width, "height": 800})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.get_by_role("button", name="Library", exact=True).click()
             page.once("dialog", lambda dialog: dialog.accept())
             page.get_by_role("button", name="Delete photo", exact=True).click()
@@ -196,4 +213,5 @@ def smoke():
 
 if __name__ == "__main__":
     smoke()
+
 

@@ -1,4 +1,6 @@
 "use client"
+import StoryboardPreview from "./StoryboardPreview"
+import "./studio.css"
 import Wan from "./Wan"
 import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
@@ -144,6 +146,7 @@ export default function Home(){
   const [busy,setBusy]=useState(false)
   const [useAI,setUseAI]=useState(false)
   const ai=useAI && !!user?.ai_video
+  const [ratio,setRatio]=useState("16:9")
   const [scenes,setScenes]=useState<{id:string,seconds:number,caption:string}[]>([])
   const totalSeconds=ai?5*scenes.length:scenes.reduce((sum,s)=>sum+s.seconds,0)
   const [portrait,setPortrait]=useState("")
@@ -370,53 +373,26 @@ export default function Home(){
                 return saved.id
               }}/>
           </div>}
-          {page==="Studio"&&<div className="page-stack">
-            <section className="studio-welcome">
-              <div className="welcome-copy">
-                <span className="eyebrow light-eyebrow">YOUR CREATIVE WORKSPACE</span>
-                <h2>Storyboard editor</h2>
-                <p>Bring your still images together, arrange your scenes and export a short film.</p>
-              </div>
-              <div className="welcome-art" aria-hidden="true"><span className="art-orbit orbit-one"/><span className="art-orbit orbit-two"/><span className="art-play"><Glyph name="film"/></span></div>
-            </section>
-
-            <section className="content-card">
-              <div className="section-heading">
-                <span className="step-number">01</span>
-                <div><h2>Create a project</h2><p>Give this film a name so you can find it later.</p></div>
-              </div>
-              <form className="project-form" onSubmit={submit("projects")}>
-                <label className="field-grow">Project name<input name="name" placeholder="e.g. Summer story, Brand introduction…" required/></label>
-                <button className="primary-button" type="submit"><Glyph name="plus"/> Create project</button>
-              </form>
-              {rows("projects").length>0&&<div className="project-count"><span className="mini-status-dot"/>{rows("projects").length} saved project{rows("projects").length===1?"":"s"} in your studio</div>}
-            </section>
-
-            <section className="content-card storyboard-card">
-              <div className="section-heading">
-                <span className="step-number">02</span>
-                <div><h2>Build your storyboard</h2><p>Choose a project, add images and arrange the scenes in order.</p></div>
-              </div>
-              <form className="storyboard-form" onSubmit={submit("jobs")}>
-                <div className="form-grid">
-                  <label>Project<select aria-label="Project" name="project" required defaultValue={rows("projects")[0]?.id||""}>
+          {page==="Studio"&&<div className="film-studio">
+            <section className="content-card project-bar">
+              <label>Project<select aria-label="Project" name="project" form="storyboard-export" required defaultValue={rows("projects")[0]?.id||""}>
                     {rows("projects").length===0?<option value="">Create a project first</option>:rows("projects").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
                   </select></label>
-                  <label>Character (optional)<select name="character"><option value="">No character</option>{rows("characters").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-                </div>
-
-                {user.ai_video&&<label>Video mode
-                  <select value={ai?"ai":"local"} onChange={e=>setUseAI(e.target.value==="ai")}>
-                    <option value="local">Storyboard · Local zoom and fade</option>
-                    <option value="ai" disabled={scenes.length>1}>AI motion · One photo · 5 seconds · Paid</option>
-                  </select>
-                  <small>{ai?"Only your photo and motion prompt go to fal. Captions and sound are added in MOLA.":scenes.length>1?"Keep one scene to enable AI motion.":""}</small>
-                </label>}
-                <div className="scene-picker-heading">
-                  <div><h3>Choose your images</h3><p>Select images from your Library to create scenes.</p></div>
-                  <span className="count-pill">{scenes.length} / {ai?1:18} scenes</span>
-                </div>
-                <div className="image-picker" role="group" aria-label="Choose scene images from Library">
+              <form className="project-form" onSubmit={submit("projects")}>
+                <label className="field-grow">Project name<input name="name" placeholder="Name your next film" required/></label>
+                <button className="primary-button" type="submit"><Glyph name="plus"/> Create project</button>
+              </form>
+            </section>
+            <form id="storyboard-export" className="storyboard-form" onSubmit={submit("jobs")}>
+              <div className="edit-column">
+                <StoryboardPreview scenes={scenes} ai={ai} ratio={ratio} key={JSON.stringify([ai,scenes.map(s=>[s.id,s.seconds])])}/>
+                <section className="content-card source-bin">
+                  <div className="studio-line">
+                    <h2>Scene images</h2>
+                    <span className="count-pill">{scenes.length} / {ai?1:18} scenes</span>
+                    {images.length>0&&<button className="text-action" type="button" onClick={()=>setPage("Library")}>Open Library <Glyph name="arrow"/></button>}
+                  </div>
+                  <div className="image-picker" role="group" aria-label="Choose scene images from Library">
                   {!images.length&&<div className="empty-state compact-empty"><span className="empty-icon"><Glyph name="image"/></span><b>Your Library is empty</b><p>Upload a few images to get started.</p><button type="button" className="text-action" onClick={()=>setPage("Library")}>Go to Library <Glyph name="arrow"/></button></div>}
                   {images.map(a=>{
                     const added=scenes.filter(s=>s.id===a.id).length
@@ -430,9 +406,9 @@ export default function Home(){
                     </button>
                   })}
                 </div>
-
-                {scenes.length>0&&<div className="scene-list">
-                  <div className="scene-picker-heading"><div><h3>Your scenes</h3><p>Drag is not required—use the arrows to change the order.</p></div><span className="count-pill">{totalSeconds} sec total</span></div>
+                </section>
+                {scenes.length>0&&<div className="scene-list content-card">
+                  <div className="scene-picker-heading"><div><h3>Your scenes</h3><p>Adjust timing, captions and order.</p></div><span className="count-pill">{totalSeconds} sec total</span></div>
                   {scenes.map(({id,seconds,caption},i)=><div key={i} className="scene-row">
                     <div className="scene-thumb-wrap"><img src={"/api/assets/"+id+"/preview"} alt={"Scene "+(i+1)+" preview"} loading="lazy"/><span className="scene-index">{String(i+1).padStart(2,"0")}</span></div>
                     <div className="scene-fields">
@@ -451,14 +427,20 @@ export default function Home(){
                     </div>
                   </div>)}
                 </div>}
-
+              </div>
+              <aside className="content-card output-settings">
                 <div className="export-settings">
-                  <div className="section-heading small-heading">
-                    <span className="step-number">03</span>
-                    <div><h2>Export settings</h2><p>Choose the format that fits where you will share your video.</p></div>
-                  </div>
+                  <div className="studio-line"><h2>Export settings</h2><Glyph name="settings"/></div>
+                  {user.ai_video&&<label>Video mode
+                  <select value={ai?"ai":"local"} onChange={e=>setUseAI(e.target.value==="ai")}>
+                    <option value="local">Storyboard · Local zoom and fade</option>
+                    <option value="ai" disabled={scenes.length>1}>AI motion · One photo · 5 seconds · Paid</option>
+                  </select>
+                  <small>{ai?"Only your photo and motion prompt go to fal. Captions and sound are added in MOLA.":scenes.length>1?"Keep one scene to enable AI motion.":""}</small>
+                </label>}
+                  <label>Character (optional)<select name="character"><option value="">No character</option>{rows("characters").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
                   <div className="form-grid export-grid">
-                    <label>Frame ratio<select name="frame_ratio" defaultValue="16:9">
+                    <label>Frame ratio<select name="frame_ratio" value={ratio} onChange={e=>setRatio(e.target.value)}>
                       <option value="16:9">16:9 · Landscape (YouTube)</option>
                       <option value="9:16">9:16 · Portrait (TikTok / Reels)</option>
                     </select></label>
@@ -469,9 +451,8 @@ export default function Home(){
                     <label>Music<select name="music"><option value="">No music</option>{tracks}</select></label>
                   </div>
                 </div>
-
                 <div className="export-footer">
-                  <div className="export-summary"><span className="export-summary-icon"><Glyph name="film"/></span><span><b>Ready to export?</b><small>{scenes.length?(ai?"AI motion":scenes.length+" scenes")+" · "+totalSeconds+" seconds · 720p MP4":"Add at least one image to continue"}</small></span></div>
+                  <div className="export-summary"><span className="export-summary-icon"><Glyph name="film"/></span><span><b>720p · MP4</b><small>{scenes.length?(ai?"AI motion":scenes.length+(scenes.length===1?" scene":" scenes"))+" · "+totalSeconds+" seconds":"Add at least one image to continue"}</small></span></div>
                   <button className="primary-button export-button" disabled={busy||!scenes.length||!rows("projects").length||(!user.admin_free && available<=0)}><Glyph name="spark"/> {ai?"Generate AI video":"Export video"} <span className="button-cost">{user.admin_free?"0 MOLA credits":"1 credit"}</span></button>
                 </div>
                 <div className="export-progress">
@@ -479,8 +460,8 @@ export default function Home(){
                   <progress aria-label="Video export progress" max={100} value={percent}/>
                 </div>
                 <p className="fine-print export-notice">{ai?"AI generation uses fal. Check Invoice review before repeating a failed job.":"Your video uses gentle zoom and fade motion."} You can preview and download completed exports in your Library. Photos and videos are automatically removed after 30 days.</p>
-              </form>
-            </section>
+              </aside>
+            </form>
           </div>}
 
           {page==="Library"&&<div className="page-stack media-library-layout">
