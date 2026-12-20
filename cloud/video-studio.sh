@@ -130,6 +130,17 @@ services:
 YAML
 }
 case "$mode" in
+studio)
+  # Recover a stopped or empty private preview without changing worker state.
+  compose config --quiet
+  compose up -d --no-deps --no-recreate --wait --wait-timeout 180 backend
+  compose up -d --no-deps --build --wait --wait-timeout 180 frontend
+  compose up -d --no-deps --no-recreate --wait --wait-timeout 90 gateway
+  curl --retry 6 --retry-connrefused --max-time 15 -fsS http://127.0.0.1:8080/api/health
+  html=$(curl --retry 6 --retry-all-errors --max-time 15 -fsS http://127.0.0.1:8080/)
+  [[ "$html" == *'data-mola-ui="studio-pro"'* ]] || { echo "Unexpected UI on port 8080."; exit 1; }
+  printf '\nStudio Pro verified on port 8080. Keep it private.\n%s\n' "$MOLA_PREVIEW"
+  ;;
 start|live)
   profiles=()
   if [[ "$mode" == live ]]; then
@@ -180,5 +191,5 @@ print("Admin verified. Sign in again.")
   ;;
 status) compose --profile "*" ps -a ;;
 stop) compose --profile "*" down -t 120 ;;
-*) echo 'Usage: bash video-studio.sh [start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
+*) echo 'Usage: bash video-studio.sh [studio|start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
 esac
