@@ -130,7 +130,7 @@ class PaymentSimulation(Input):
 def simulate_payment(data: PaymentSimulation, user=ADMIN):
     """One isolated rehearsal per request. Never accept provider events here."""
     # Fictional package prices in whole kyats or whole test USDT.
-    currency, pack_price = ("MMK", 20000) if data.method == "kbzpay" else ("USDT", 5)
+    currency, pack_price = ("MMK", 25000) if data.method == "kbzpay" else ("USDT", 5)
     due = (data.credits // 50) * pack_price
     received = due - 1 if data.scenario == "underpaid" else due
     state = data.scenario if data.scenario in ("pending", "failed") else "confirmed"
