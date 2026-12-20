@@ -138,7 +138,10 @@ export default function Home(){
   const [lists,setLists]=useState<Lists>({})
   const [search,setSearch]=useState("")
   const [page,setPage]=useState("Studio")
-  const opened=useRef(false)
+  const photoInput=useRef<HTMLInputElement>(null)
+  const [projectId,setProjectId]=useState("")
+  const [uploadNote,setUploadNote]=useState("")
+  const [dragging,setDragging]=useState(false)
   const [register,setRegister]=useState(false)
   const [reset,setReset]=useState(false)
   const [recovery,setRecovery]=useState("")
@@ -181,10 +184,6 @@ export default function Home(){
       Object.assign(studio,{manualLog:admin.manual,admin:admin.payments,users:admin.users,queue:admin.jobs,
         audit:admin.audit,budgets:admin.budgets,unsettled:admin.unsettled,usage:admin.usage})
     }
-    if(!opened.current){
-      opened.current=true
-      if(me.role==="admin")setPage("AI Video")
-    }
     setLists(studio)
     setUser(me)
   }
@@ -225,9 +224,28 @@ export default function Home(){
       if(path==="jobs"){setExportId(result.id);setKey(crypto.randomUUID());setScenes([]);setUseAI(false)}
       form?.reset()
       if(path==="characters")setPortrait("")
+      if(path==="projects")setProjectId(result.id)
       await refresh()
       setNote(path==="jobs"?"":"Saved")
     } catch(e){setNote(String(e))}
+    finally{setBusy(false)}
+  }
+  async function addPhoto(file?:File){
+    if(!file||busy||scenes.length>=(ai?1:18))return
+    if(!["image/jpeg","image/png"].includes(file.type)||file.size>5_000_000){
+      setUploadNote("Choose a JPG or PNG up to 5 MB.")
+      return
+    }
+    const fd=new FormData()
+    fd.set("file",file)
+    setBusy(true)
+    setUploadNote("Uploading photo…")
+    try{
+      const saved=await api("assets",fd)
+      setScenes(prev=>[...prev,{id:saved.id,seconds:4,caption:""}])
+      setUploadNote("")
+      await refresh().catch(()=>setUploadNote("Photo added. The Library will refresh shortly."))
+    }catch(e){setUploadNote(e instanceof Error?e.message:"Upload failed. Please try again.")}
     finally{setBusy(false)}
   }
   async function removeAsset(id:string,kind:"image"|"video"){
@@ -286,11 +304,11 @@ export default function Home(){
       {!reset&&<button type="button" className="light" onClick={()=>setRegister(!register)}>{register?"Use existing account":"Register"}</button>}
       {!register&&<button type="button" className="light" onClick={()=>setReset(!reset)}>{reset?"Back to login":"Forgot password?"}</button>}
     </form>{status}</main>
-  const pages=[...(user.role==="admin"?["AI Video"]:[]),"Studio","Characters","Library","Wallet","History","Settings",...(user.role==="admin"?["Review","Admin"]:[])]
+  const pages=["Studio",...(user.role==="admin"?["AI Video"]:[]),"Characters","Library","Wallet","History","Settings",...(user.role==="admin"?["Review","Admin"]:[])]
   const navIcon:Record<string,string>={"AI Video":"spark",Studio:"studio",Characters:"characters",Library:"library",Wallet:"wallet",History:"history",Settings:"settings",Review:"review",Admin:"admin"}
   const subtitles:Record<string,string>={
     "AI Video":"Generate a clip from an image or a text prompt.",
-    Studio:"Create a short film from your images.",
+    Studio:"Arrange photos, preview your scenes and export a film.",
     Characters:"Keep your recurring characters and visual notes in one place.",
     Library:"Your uploaded images, exported videos and audio.",
     Wallet:"Your credits and account transactions.",
@@ -373,27 +391,42 @@ export default function Home(){
                 return saved.id
               }}/>
           </div>}
-          {page==="Studio"&&<div className="film-studio">
+          {page==="Studio"&&<div className="film-studio" data-workspace="studio-pro">
             <section className="content-card project-bar">
-              <label>Project<select aria-label="Project" name="project" form="storyboard-export" required defaultValue={rows("projects")[0]?.id||""}>
+              <label>Project<select aria-label="Project" name="project" form="storyboard-export" required
+                value={rows("projects").some(p=>p.id===projectId)?projectId:rows("projects")[0]?.id||""}
+                onChange={e=>setProjectId(e.target.value)}>
                     {rows("projects").length===0?<option value="">Create a project first</option>:rows("projects").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
                   </select></label>
               <form className="project-form" onSubmit={submit("projects")}>
-                <label className="field-grow">Project name<input name="name" placeholder="Name your next film" required/></label>
+                <label className="field-grow">Project name<input name="name" placeholder="Name your next film" maxLength={100} required/></label>
                 <button className="primary-button" type="submit"><Glyph name="plus"/> Create project</button>
               </form>
             </section>
             <form id="storyboard-export" className="storyboard-form" onSubmit={submit("jobs")}>
               <div className="edit-column">
-                <StoryboardPreview scenes={scenes} ai={ai} ratio={ratio} key={JSON.stringify([ai,scenes.map(s=>[s.id,s.seconds])])}/>
-                <section className="content-card source-bin">
+                <input type="file" ref={photoInput} hidden accept="image/jpeg,image/png" aria-label="Upload storyboard photo"
+                  onChange={e=>{const file=e.target.files?.[0];e.target.value="";void addPhoto(file)}}/>
+                <StoryboardPreview onUpload={()=>photoInput.current?.click()} scenes={scenes} ai={ai} ratio={ratio} key={JSON.stringify([ai,scenes.map(s=>[s.id,s.seconds])])}/>
+                <section className={"content-card source-bin"+(dragging?" dragging":"")}
+                  onDragOver={e=>{e.preventDefault();setDragging(true)}}
+                  onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node|null))setDragging(false)}}
+                  onDrop={e=>{
+                    e.preventDefault();setDragging(false)
+                    if(e.dataTransfer.files.length!==1){setUploadNote("Drop one photo at a time.");return}
+                    if(scenes.length>=(ai?1:18)){setUploadNote("Remove a scene before adding another.");return}
+                    void addPhoto(e.dataTransfer.files[0])
+                  }}>
                   <div className="studio-line">
                     <h2>Scene images</h2>
                     <span className="count-pill">{scenes.length} / {ai?1:18} scenes</span>
-                    {images.length>0&&<button className="text-action" type="button" onClick={()=>setPage("Library")}>Open Library <Glyph name="arrow"/></button>}
+                    <button className="text-action" type="button" onClick={()=>setPage("Library")}>Open Library <Glyph name="arrow"/></button>
                   </div>
                   <div className="image-picker" role="group" aria-label="Choose scene images from Library">
-                  {!images.length&&<div className="empty-state compact-empty"><span className="empty-icon"><Glyph name="image"/></span><b>Your Library is empty</b><p>Upload a few images to get started.</p><button type="button" className="text-action" onClick={()=>setPage("Library")}>Go to Library <Glyph name="arrow"/></button></div>}
+                  <button className={"import-scene"+(!images.length?" first-photo":"")} type="button"
+                    disabled={scenes.length>=(ai?1:18)} onClick={()=>photoInput.current?.click()}>
+                    <Glyph name="upload"/><b>Upload photo</b><small>{images.length?"JPG or PNG":"or drop one here · JPG or PNG up to 5 MB"}</small>
+                  </button>
                   {images.map(a=>{
                     const added=scenes.filter(s=>s.id===a.id).length
                     return <button type="button" key={a.id}
@@ -406,6 +439,7 @@ export default function Home(){
                     </button>
                   })}
                 </div>
+                  {uploadNote&&<p role="status" className="upload-note">{uploadNote}</p>}
                 </section>
                 {scenes.length>0&&<div className="scene-list content-card">
                   <div className="scene-picker-heading"><div><h3>Your scenes</h3><p>Adjust timing, captions and order.</p></div><span className="count-pill">{totalSeconds} sec total</span></div>
@@ -459,6 +493,7 @@ export default function Home(){
                   <div role="status"><span>{exportLabel}</span><strong>{percent}%</strong></div>
                   <progress aria-label="Video export progress" max={100} value={percent}/>
                 </div>
+                {currentExport?.status==="complete"&&currentExport.result&&<a className="studio-download" href={"/api/assets/"+currentExport.result}><Glyph name="download"/> Download MP4</a>}
                 <p className="fine-print export-notice">{ai?"AI generation uses fal. Check Invoice review before repeating a failed job.":"Your video uses gentle zoom and fade motion."} You can preview and download completed exports in your Library. Photos and videos are automatically removed after 30 days.</p>
               </aside>
             </form>
