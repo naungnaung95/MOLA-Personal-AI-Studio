@@ -33,6 +33,48 @@ async function api(path:string, data?:object, initial=false, method?:"GET"|"POST
   return res.json().catch(()=>{throw Error("Unexpected response ("+path.split("/")[0]+"). Reopen the preview.")})
 }
 
+function PaymentSimulator(){
+  const [busy,setBusy]=useState(false)
+  const [result,setResult]=useState("")
+  async function run(event:FormEvent<HTMLFormElement>){
+    event.preventDefault()
+    const fields=new FormData(event.currentTarget)
+    setBusy(true)
+    setResult("")
+    try{
+      const data=await api("admin/simulate-payment",{
+        method:fields.get("method"),credits:Number(fields.get("credits")),scenario:fields.get("scenario")
+      })
+      setResult(data.due.toLocaleString("en-US")+" "+data.currency+" due · "+data.status+
+        " · "+data.simulated_credits+" simulated credits"+
+        (data.deliveries===2?" from two identical notifications":""))
+    }catch{
+      setResult("Simulation unavailable. Check your admin session and API version.")
+    }finally{setBusy(false)}
+  }
+  return <section className="content-card">
+    <h2>Payment simulator</h2>
+    <p className="wallet-warning">Admin test only. Prices are fictional. No money moves and your balance stays the same.</p>
+    <form onSubmit={run} onChange={()=>setResult("")}>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",gap:12,marginBottom:16}}>
+        <label>Method<select disabled={busy} name="method">
+          <option value="kbzpay">KBZPay · MMK</option><option value="usdt">USDT · simulated</option>
+        </select></label>
+        <label>MOLA credits<select disabled={busy} name="credits">
+          {[50,100,250,500,1000].map(n=><option key={n} value={n}>{n}</option>)}
+        </select></label>
+        <label>Payment scenario<select disabled={busy} name="scenario">
+          <option value="confirmed">Confirmed</option><option value="pending">Pending</option>
+          <option value="underpaid">Underpaid</option><option value="duplicate">Duplicate notification</option>
+          <option value="failed">Failed</option>
+        </select></label>
+      </div>
+      <button type="submit" disabled={busy}>{busy?"Simulating…":"Run simulation"}</button>
+      <p role="status">{result}</p>
+    </form>
+  </section>
+}
+
 function PasswordField({label,creating=false,busy}:{
   label:string,creating?:boolean,busy:boolean
 }){
@@ -504,6 +546,7 @@ export default function Home(){
               <div><span className="eyebrow light-eyebrow">YOUR MOLA BALANCE</span><h2>{available} <small>credits</small></h2><p>{user.reserved} credits currently held for exports.</p></div>
               <span className="wallet-art"><Glyph name="wallet"/></span>
             </section>
+            {user.role==="admin"&&<PaymentSimulator/>}
             {user.admin_free ? <section className="content-card"><h2>Admin credit waiver</h2><p>Video generation and exports use 0 MOLA credits. WaveSpeed, KIE and fal still charge the connected provider accounts.</p></section> : <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>Contact the MOLA team for pricing and manual credit support.</p></div></div>
               <p className="wallet-warning">MOLA is currently in its pilot stage. Do not send real money.</p>
               <p>Your MOLA ID · <code>{user.id}</code></p>
