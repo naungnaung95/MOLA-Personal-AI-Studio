@@ -6,11 +6,20 @@ project=${1:-}
 if [[ -z "$project" ]]; then
   running=$(docker ps --filter label=com.docker.compose.service=frontend --format '{{.Label "com.docker.compose.project"}}')
   mapfile -t apps < <(printf '%s\n' "$running" | grep -Ex 'mola-preview|mola-cloud' | sort -u)
-  if (( ${#apps[@]} != 1 )); then
+  if (( ${#apps[@]} == 0 )) && [[ -n "${CODESPACE_NAME:-}" ]]; then
+    known=$(docker ps -a --filter label=com.docker.compose.service=frontend --format '{{.Label "com.docker.compose.project"}}')
+    if [[ -z "$known" || "$known" == mola-preview ]]; then
+      project=mola-preview
+    else
+      echo "No running MOLA frontend. Found stopped or other projects: $known. For a private preview pass mola-preview." >&2
+      exit 1
+    fi
+  elif (( ${#apps[@]} != 1 )); then
     echo "Expected one running MOLA frontend. Check docker ps. For two stacks, pass mola-preview or mola-cloud." >&2
     exit 1
+  else
+    project=${apps[0]}
   fi
-  project=${apps[0]}
 fi
 case "$project" in
   mola-preview|mola-cloud) ;;
@@ -19,6 +28,15 @@ esac
 frontend_id(){
   docker ps --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=frontend --format '{{.ID}}'
 }
+if [[ "$project" == mola-preview && -n "${CODESPACE_NAME:-}" ]]; then
+  for service in backend frontend gateway; do
+    id=$(docker ps --filter label=com.docker.compose.project=mola-preview --filter "label=com.docker.compose.service=$service" --format '{{.ID}}')
+    if [[ -z "$id" ]]; then
+      echo "Preview $service is offline. Starting the private UI and API only."
+      exec bash ./video-studio.sh studio
+    fi
+  done
+fi
 old=$(frontend_id)
 [[ -n "$old" && "$old" != *$'\n'* ]] || { echo "No unique running frontend for $project"; exit 1; }
 # Only the web container is defined here. No provider keys or database password required.
