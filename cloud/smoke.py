@@ -51,9 +51,13 @@ def check_video_ui(browser):
 
     page.route("**/api/**", fake)
     page.goto("https://localhost")
+    expect(page.locator('html[data-mola-ui="studio-pro"]')).to_have_count(1)
+    expect(page.get_by_role("region", name="Storyboard preview")).to_be_visible()
+    page.get_by_role("button", name="AI Video", exact=True).click()
     expect(page.get_by_text("Provider disabled", exact=True)).to_be_disabled()
     me.update(kie_enabled=True, wavespeed_enabled=True)
     page.reload()
+    page.get_by_role("button", name="AI Video", exact=True).click()
     expect(page.get_by_text("New generation", exact=True)).to_be_visible()
     for width in (390, 768, 1440):
         page.set_viewport_size({"width": width, "height": 900})
@@ -107,6 +111,17 @@ def smoke():
             expect(page.locator('input[name="password"]')).to_have_attribute("type", "password")
             page.get_by_label("Password ·").fill(password)
             page.get_by_role("button", name="Sign in", exact=True).click()
+            expect(page.get_by_role("button", name="Add first photo")).to_be_visible()
+            expect(page.get_by_role("heading", name="Export settings")).to_be_visible()
+            for width in (375, 768, 1280):
+                page.set_viewport_size({"width": width, "height": 900})
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                preview = page.locator(".film-studio .monitor").bounding_box()
+                settings = page.locator(".film-studio .output-settings").bounding_box()
+                if width == 1280:
+                    assert settings["x"] >= preview["x"] + preview["width"]
+                else:
+                    assert settings["y"] >= preview["y"] + preview["height"]
             page.get_by_label("Project name").fill("Test storyboard")
             page.get_by_role("button", name="Create project").click()
             project = page.get_by_role("combobox", name="Project", exact=True)
@@ -196,6 +211,13 @@ def smoke():
             project = page.get_by_role("combobox", name="Project", exact=True)
             expect(project).to_contain_text("Test storyboard")
             expect(page.get_by_role("button", name="Admin", exact=True)).to_have_count(0)
+            page.locator('input[aria-label="Upload storyboard photo"]').set_input_files({
+                "name": "direct.png", "mimeType": "image/png", "buffer": image.getvalue()
+            })
+            expect(page.locator(".scene-row")).to_have_count(1)
+            expect(page.locator(".monitor-frame img")).to_have_js_property("naturalWidth", 32)
+            page.get_by_role("button", name="Remove scene", exact=True).click()
+            expect(page.locator(".scene-row")).to_have_count(0)
             page.get_by_role("button", name="Wallet", exact=True).click()
             check_wallet_prices(page)
             expect(page.get_by_role("heading", name="Payment simulator")).to_have_count(0)
@@ -213,5 +235,3 @@ def smoke():
 
 if __name__ == "__main__":
     smoke()
-
-

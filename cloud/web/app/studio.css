@@ -55,3 +55,80 @@
   .film-studio .transport{gap:7px}
   .film-studio .project-form .primary-button{width:100%;justify-content:center}
 }
+
+/* Studio and AI Video share a slate monitor, teal controls and a light work surface. */
+.app-shell[data-page="Studio"] .content-area{max-width:1560px}
+.film-studio .content-card{border-radius:16px;box-shadow:0 3px 10px #132e3506,0 1px 2px #132e3504}
+.film-studio .project-bar{padding:16px 20px;gap:16px}
+.film-studio .project-bar input::placeholder,.film-studio textarea::placeholder{color:#687983}
+.film-studio .project-form button{white-space:nowrap}
+.film-studio .monitor{background:#fff}
+.film-studio .format-tag,.film-studio .source-bin .count-pill{border:0;background:#e2f5ed;color:#066353;padding:5px 10px;border-radius:7px;font-variant-numeric:tabular-nums}
+.film-studio .scene-position{font-size:12px;color:#526976}
+.film-studio .monitor-stage{background:#0d1c23;box-shadow:0 1px 3px #0c292d16}
+.film-studio .monitor-hint{top:13%;gap:9px}
+.film-studio button.start-photo{display:inline-flex;width:fit-content;align-items:center;justify-content:center;margin-top:9px;border-radius:9px;background:#e9fff7;color:#093c38;font-size:13px;padding:10px 15px;font-weight:700;box-shadow:0 4px 14px #001f2733}
+.film-studio .start-photo:hover{background:white}
+.film-studio input[hidden]{display:none}
+.film-studio .transport{color:#364c59}
+.film-studio .preview-strip{padding:5px 3px 8px;scroll-snap-type:x proximity}
+.film-studio .preview-cut{scroll-snap-align:start}
+.film-studio .preview-cut:focus-visible{outline:3px solid #01795e}
+.film-studio .image-picker{grid-template-columns:repeat(auto-fill,minmax(min(114px,100%),1fr));gap:10px}
+.film-studio .image-choice{padding:5px;gap:5px;border-radius:11px}
+.film-studio .image-choice.is-selected{padding:4px}
+.film-studio .image-choice-meta{max-width:100%;padding:1px 4px 5px}
+.film-studio .image-choice-meta b{font-size:12px}
+.film-studio .image-choice-preview{background:#132830}
+.film-studio .image-choice:hover:enabled{transform:translateY(-1px)}
+.film-studio .import-scene{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;color:#056c60;background:#f3fbf8;border:1.5px dashed #78b6aa;border-radius:11px;padding:14px 6px;font-size:13px}
+.film-studio .import-scene small{font-size:11px;color:#48666b}
+.film-studio .import-scene.first-photo{grid-column:1/-1;min-height:116px}
+.film-studio .import-scene:hover:enabled,.film-studio .dragging .import-scene{border-color:#08796c;background:#dff6ec}
+.film-studio .upload-note{color:#84401d;font-size:13px}
+.film-studio .export-summary-icon{background:#dff5ee;color:#08796c}
+.film-studio .export-button{min-height:48px}
+.film-studio .studio-download{display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border-radius:9px;background:#e4f6ef;color:#075c53;text-decoration:none;font-weight:700}
+.film-studio .output-settings .export-notice{border-top:1px solid var(--line);padding-top:13px;margin:0}
+.film-studio .export-grid textarea{resize:vertical;min-height:78px}
+.film-studio .output-settings select{white-space:nowrap;text-overflow:ellipsis}
+.film-studio .output-settings{gap:16px}
+.film-studio :is(a,button):focus-visible{outline:3px solid #148c75;outline-offset:3px}
+@media(min-width:1081px) and (min-height:840px){
+  .film-studio .output-settings{position:sticky;top:16px}
+}
+@media(max-width:700px){
+  .app-shell[data-page="Studio"] .sidebar .nav-group:first-of-type{grid-column:1/-1}
+  .film-studio,.film-studio .edit-column,.film-studio .storyboard-form{gap:12px}
+  .film-studio .project-bar{padding:14px}
+  .film-studio .project-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+  .film-studio .project-form .primary-button{align-self:end;font-size:13px;padding:8px 12px}
+  .film-studio .project-form .icon{display:none}
+  .film-studio .monitor-hint span{display:none}
+  .film-studio .monitor-hint{top:15%;gap:4px}
+  .film-studio button.start-photo{font-size:12px;padding:8px 10px}
+  .film-studio .studio-line{gap:7px}
+  .film-studio .studio-line h2{font-size:15px}
+  .film-studio .scene-position{display:none}
+  .film-studio .source-bin .text-action{font-size:12px}
+  .film-studio .format-tag{font-size:11px}
+  .film-studio .scene-controls label,.film-studio .project-form input{font-size:14px}
+  .film-studio .audio-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:360px){
+  .film-studio .project-form{grid-template-columns:1fr}
+  .film-studio .project-form .primary-button{width:100%}
+  .film-studio .source-bin .text-action{width:100%}
+}
+/* Keep equivalent controls in the same place for both editors. */
+@media(min-width:1101px){
+  .app-shell[data-page="AI Video"] .director{grid-template-columns:minmax(0,1.25fr) minmax(370px,1fr);align-items:start}
+  .app-shell[data-page="AI Video"] .director>.screen-column{grid-area:1 / 1;position:static}
+  .app-shell[data-page="AI Video"] .director>section{grid-area:1 / 2}
+}
+.director .monitor .frame{background-color:#0d1c23}
+.director .monitor .details{font-variant-numeric:tabular-nums}
+.director .pair button{min-height:65px;align-content:center}
+.director .take{padding:14px 10px;border-radius:8px}
+.director .job-display{padding:18px;overflow:auto}
+.director .job-display p{max-width:46ch;line-height:1.6}
