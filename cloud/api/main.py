@@ -6,6 +6,7 @@ from wavespeed import WaveRequest
 from fastapi import UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from uuid import UUID
+from typing import Literal
 import hashlib
 import json
 import os
@@ -117,6 +118,33 @@ ADMIN = Depends(admin, scope="function")
 
 class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
+
+
+class PaymentSimulation(Input):
+    method: Literal["kbzpay", "usdt"]
+    credits: Literal[50, 100, 250, 500, 1000]
+    scenario: Literal["confirmed", "pending", "underpaid", "duplicate", "failed"]
+
+
+@app.post("/api/admin/simulate-payment")
+def simulate_payment(data: PaymentSimulation, user=ADMIN):
+    """One isolated rehearsal per request. Never accept provider events here."""
+    # Fictional package prices in whole kyats or whole test USDT.
+    currency, pack_price = ("MMK", 25000) if data.method == "kbzpay" else ("USDT", 5)
+    due = (data.credits // 50) * pack_price
+    received = due - 1 if data.scenario == "underpaid" else due
+    state = data.scenario if data.scenario in ("pending", "failed") else "confirmed"
+    if state == "confirmed" and received != due:
+        state = "review"
+
+    # Duplicate delivery of the same fictional event within this simulation.
+    events = ["test-transaction"] * (2 if data.scenario == "duplicate" else 1)
+    ledger = {}
+    for event in events:
+        if state == "confirmed":
+            ledger.setdefault(event, data.credits)
+    return {"simulation": True, "currency": currency, "due": due, "status": state,
+            "deliveries": len(events), "simulated_credits": sum(ledger.values())}
 
 
 class Login(Input):

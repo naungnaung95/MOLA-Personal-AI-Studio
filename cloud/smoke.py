@@ -165,6 +165,15 @@ def smoke():
             expect(project).to_contain_text("Test storyboard")
             expect(page.get_by_role("button", name="Admin", exact=True)).to_have_count(0)
             page.get_by_role("button", name="Wallet", exact=True).click()
+            packs = page.get_by_role("table", name="KPay credit packages")
+            expect(packs).to_be_visible()
+            expect(packs.locator("tbody tr")).to_have_count(5)
+            for index, credits in enumerate([50, 100, 250, 500, 1000]):
+                row = packs.locator("tbody tr").nth(index)
+                expect(row.locator("th")).to_have_text(f"{credits:,}")
+                expect(row.locator("td")).to_have_text(f"{credits * 500:,} Ks")
+            expect(page.get_by_text("Preview prices only. Do not send real money.")).to_be_visible()
+            expect(page.get_by_role("heading", name="Payment simulator")).to_have_count(0)
             contact = page.get_by_role("link", name="Contact @MOLA_Suppor_t on Telegram")
             expect(contact).to_have_attribute("href", "https://t.me/MOLA_Suppor_t")
             expect(page.locator("input[type=file]")).to_have_count(0)
@@ -179,3 +188,4 @@ def smoke():
 
 if __name__ == "__main__":
     smoke()
+
