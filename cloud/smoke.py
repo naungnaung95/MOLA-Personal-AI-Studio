@@ -19,6 +19,17 @@ def check_eye(page, value):
     expect(field).to_have_value(value)
 
 
+def check_wallet_prices(page):
+    packs = page.get_by_role("table", name="MOLA credit packages")
+    expect(packs).to_be_visible()
+    expect(packs.locator("tbody tr")).to_have_count(5)
+    for index, credits in enumerate([50, 100, 250, 500, 1000]):
+        row = packs.locator("tbody tr").nth(index)
+        expect(row.locator("th")).to_have_text(f"{credits:,}")
+        expect(row.locator("td")).to_have_text([f"{credits * 500:,} Ks", f"{credits // 10} USDT"])
+    expect(page.get_by_text("Preview prices only. Do not send real money.")).to_be_visible()
+
+
 def check_video_ui(browser):
     # Isolated fake routes for the admin UI. No account changes or provider calls.
     page = browser.new_page()
@@ -61,6 +72,10 @@ def check_video_ui(browser):
     page.get_by_text("Generate video", exact=True).click()
     expect(page.locator(".job-display")).to_contain_text("Processing")
     assert len(submitted) == 1 and submitted[0]["image"] is None and submitted[0]["audio"]
+    page.get_by_role("button", name="Wallet", exact=True).click()
+    expect(page.get_by_role("heading", name="Admin credit waiver")).to_be_visible()
+    expect(page.get_by_role("heading", name="Payment simulator")).to_be_visible()
+    check_wallet_prices(page)
     page.close()
 
 
@@ -165,14 +180,7 @@ def smoke():
             expect(project).to_contain_text("Test storyboard")
             expect(page.get_by_role("button", name="Admin", exact=True)).to_have_count(0)
             page.get_by_role("button", name="Wallet", exact=True).click()
-            packs = page.get_by_role("table", name="KPay credit packages")
-            expect(packs).to_be_visible()
-            expect(packs.locator("tbody tr")).to_have_count(5)
-            for index, credits in enumerate([50, 100, 250, 500, 1000]):
-                row = packs.locator("tbody tr").nth(index)
-                expect(row.locator("th")).to_have_text(f"{credits:,}")
-                expect(row.locator("td")).to_have_text(f"{credits * 500:,} Ks")
-            expect(page.get_by_text("Preview prices only. Do not send real money.")).to_be_visible()
+            check_wallet_prices(page)
             expect(page.get_by_role("heading", name="Payment simulator")).to_have_count(0)
             contact = page.get_by_role("link", name="Contact @MOLA_Suppor_t on Telegram")
             expect(contact).to_have_attribute("href", "https://t.me/MOLA_Suppor_t")
