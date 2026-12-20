@@ -15,7 +15,7 @@ class Simulation(unittest.TestCase):
         with transaction() as db:
             db.run("UPDATE users SET role='admin' WHERE email='a@example.org'")
             before = db.rows("SELECT * FROM wallets")
-        for method, currency, amount in [('kbzpay', 'MMK', 20000), ('usdt', 'USDT', 5)]:
+        for method, currency, amount in [('kbzpay', 'MMK', 25000), ('usdt', 'USDT', 5)]:
             for scenario, status, delta in [
                 ('confirmed', 'confirmed', 50), ('duplicate', 'confirmed', 50),
                 ('underpaid', 'review', 0), ('pending', 'pending', 0), ('failed', 'failed', 0)
