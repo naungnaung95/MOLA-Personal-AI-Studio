@@ -1,4 +1,5 @@
 import storage
+import wan_errors
 import retention
 from kie import WanRequest
 from wavespeed import WaveRequest
@@ -260,6 +261,17 @@ def studio(user=USER,db=DB):
     result = {table:db.rows(f"SELECT * FROM {table} WHERE owner=:o ORDER BY created DESC LIMIT 100",
                             o=user["id"]) for table in
               ("projects","characters","prompts","jobs","payments","wallet_transactions")}
+    if user["role"] == "admin":
+        errors = db.rows("""SELECT e.job,e.status,r.status AS invoice FROM job_events e
+            JOIN jobs j ON j.id=e.job LEFT JOIN provider_requests r ON r.id=j.id
+            WHERE j.owner=:o AND j.status='failed' AND e.status LIKE 'wan_error:%'
+            ORDER BY e.created DESC LIMIT 100""", o=user["id"])
+        details = {row["job"]:row for row in errors}
+        for job in result["jobs"]:
+            detail = details.get(job["id"])
+            if detail:
+                job["failure"] = wan_errors.message(detail["status"].removeprefix(wan_errors.PREFIX))
+                job["review"] = detail["invoice"] in ("uncertain", "submitted")
     cutoff = now() - retention.LIFETIME
     result["assets"] = db.rows(f"""SELECT * FROM assets WHERE owner=:o AND size>0
         AND NOT ({retention.DUE}) ORDER BY created DESC LIMIT 100""", o=user["id"], cutoff=cutoff)
@@ -436,6 +448,9 @@ class Invoice(Input):
 def reconcile_invoice(key: UUID, data: Invoice, user=ADMIN, db=DB):
     from providers import settle
     require(data.confirmed, 422)
+    job = db.one("SELECT status FROM jobs WHERE id=:i"+db.lock, i=str(key))
+    if job and job["status"] in {"kie_sending","kie_waiting","wave_sending","wave_waiting"}:
+        raise HTTPException(409, "Wait for the active task to finish before settling")
     try:
         settle(db, str(key), data.cents)
     except ValueError:
@@ -572,6 +587,16 @@ def generate_wan(data: WanRequest | WaveRequest, user=ADMIN, db=DB):
         original = json.loads(previous["payload"])
         require("credits" in original and {**original, "credits": mola} == payload)
         return {"id":previous["id"]}
+    # current() locks this owner. A new client key must not bypass a pending invoice.
+    for pending in db.rows("""SELECT j.payload FROM jobs j
+            LEFT JOIN provider_requests r ON r.id=j.id
+            WHERE j.owner=:o AND (j.status IN ('kie_queued','kie_sending','kie_waiting',
+                'wave_queued','wave_sending','wave_waiting') OR
+                (j.status='failed' AND r.status IN ('uncertain','submitted')))""", o=owner):
+        old = json.loads(pending["payload"])
+        fields = ("model","prompt","image","resolution","seconds","audio")
+        if "credits" in old and all(old.get(f)==payload.get(f) for f in fields):
+            raise HTTPException(409, "Check the existing job and provider invoice first")
     owned(db,"projects",data.project,owner)
     if data.image:
         image=owned(db,"assets",data.image,owner)

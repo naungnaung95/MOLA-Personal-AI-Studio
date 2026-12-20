@@ -1,7 +1,7 @@
 "use client"
 import {useRef,useState, type FormEvent} from "react"
 
-type Row = {id:string,name:string,payload?:string,status:string,result:string,progress?:number,created:number}
+type Row = {failure?:string,review?:boolean,id:string,name:string,payload?:string,status:string,result:string,progress?:number,created:number}
 type Props = {
   visible:boolean, kie:boolean, wave:boolean, projects:Row[], images:Row[], jobs:Row[], available:number, free:boolean,
   request:(path:string,data:object)=>Promise<string>, library:()=>void
@@ -15,6 +15,7 @@ function read(job:Row){
   try {return JSON.parse(job.payload||"{}")||{}} catch{return {}}
 }
 function stage(job:Row){
+  if(job.review)return "Invoice review needed"
   const suffix=job.status.replace(/^(wave|kie)_/,"")
   if(suffix==="sending"&&Date.now()/1000-job.created>180)return "Check provider before retrying"
   return ({queued:"Queued",sending:"Submitting",waiting:"Processing",complete:job.result?"Ready":"Expired",failed:"Failed"} as Record<string,string>)[suffix]||suffix
@@ -128,7 +129,9 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
         <div className="frame">
           {shown?.result?visible?<video key={shown.result} controls playsInline preload="metadata" src={"/api/assets/"+shown.result+"/preview"}/>:null:
           shown?<div className="job-display" role="status"><b>{stage(shown)}</b>
-            {shown.status==="failed"?<p>Review the provider invoice before submitting again.</p>:shown.status==="complete"?<p>This file is no longer available.</p>:<>
+            {shown.status==="failed"?<p>{shown.failure||"Check provider history before submitting again."}
+              {shown.failure&&spec.credits>0&&" MOLA hold released."}
+              {shown.review&&" Check Admin → Invoice review."}</p>:shown.status==="complete"?<p>This file is no longer available.</p>:<>
             <progress value={shown.progress||0} max="100"/><span>{shown.progress||0}% · Job progress</span></>}</div>:
           needsImage&&source?<img alt="Source frame" src={"/api/assets/"+source.id+"/preview"}/>:<span className="sample">Concept art</span>}
         </div>

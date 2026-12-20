@@ -8,6 +8,7 @@ from typing import Literal
 from uuid import UUID
 
 import httpx
+from wan_errors import check_response
 from pydantic import BaseModel, ConfigDict, Field
 
 from kie import probe_mp4
@@ -38,8 +39,7 @@ def request(path, task=None):
     with httpx.Client(timeout=60, trust_env=False, follow_redirects=False) as client:
         result = client.request("GET" if task is None else "POST", BASE + path,
                                 headers={"Authorization": "Bearer " + key}, json=task)
-        result.raise_for_status()
-        body = result.json()
+        body = check_response(result, kie=False)
     return body.get("data", body)
 
 
