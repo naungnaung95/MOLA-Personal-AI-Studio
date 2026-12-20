@@ -112,6 +112,24 @@ class Recovery(unittest.TestCase):
         self.state("failed","uncertain")
         self.submit.assert_not_called()
 
+    def test_preview_recovers_without_live_workers(self):
+        import worker as renderer
+        os.environ.update(KIE_ENABLED="0", WAVESPEED_ENABLED="0")
+        with patch.dict(os.environ, KIE_ENABLED="1"):
+            self.stale()
+        with patch.object(renderer.time, "sleep", side_effect=StopIteration) as sleep:
+            with self.assertRaises(StopIteration):
+                renderer.preview_recovery()
+        sleep.assert_called_once_with(60)
+        self.state("failed", "uncertain")
+        self.submit.assert_not_called()
+        self.wave.assert_not_called()
+        kie.poll.assert_not_called()
+        with transaction() as db:
+            job = main.studio(self.user, db)["jobs"][0]
+        self.assertTrue(job["review"])
+        self.assertEqual(job["progress"], 0)
+
     def test_known_id_resumes_poll_only(self):
         self.stale(external="abc")
         worker.tick()

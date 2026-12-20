@@ -43,3 +43,13 @@ test("identify the sign-in stage without revealing response data",async()=>{
   assert.match(await error("login",403),/403\/unidentified/)
   assert.doesNotMatch(await error("login",500),/private/)
 })
+
+import {pausedReason} from "./app/wanStatus.ts"
+test("preview distinguishes stale submissions, paused checks and live tasks",()=>{
+  const job={status:"kie_sending",created:0,lease:180}
+  assert.equal(pausedReason(job,false,false,200),"Checking expired submission")
+  assert.equal(pausedReason(job,true,false,179),"")
+  assert.equal(pausedReason({...job,status:"wave_waiting"},true,false,200),"Result checks paused")
+  assert.equal(pausedReason({...job,status:"kie_queued"},false,true,200),"Provider offline")
+  assert.equal(pausedReason({...job,status:"failed"},false,false,200),"")
+})
