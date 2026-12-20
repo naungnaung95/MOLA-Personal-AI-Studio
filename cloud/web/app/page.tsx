@@ -34,7 +34,7 @@ async function api(path:string, data?:object, initial=false, method?:"GET"|"POST
 }
 
 const creditPacks=[50,100,250,500,1000]
-const pilotKyatsPerCredit=400
+const pilotKyatsPerCredit=5000 / 10
 
 function PaymentSimulator(){
   const [busy,setBusy]=useState(false)
