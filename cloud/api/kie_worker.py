@@ -3,7 +3,7 @@ import json,logging,os,time
 import wan_errors
 import kie,providers,storage,wavespeed
 from db import now,transaction
-from main import credit,event,store_asset
+from main import credit,event,store_asset,wan_access
 
 TRIAL="efc5cb03-dfc1-492e-84b1-a54c762e802b"
 
@@ -83,7 +83,13 @@ def start(row, wave=False):
         r = d.one("SELECT * FROM jobs WHERE id=:i AND status=:s"+d.lock, i=k, s=queued)
         if not r:
             return
-        if user["role"] != "admin" or user["suspended"]:
+        # A customer can never run a waived or trial request.
+        price = 1 if wave else spec.cost()[1]
+        funded = json.loads(r["payload"])["credits"] == price and d.one(
+            "SELECT id FROM wallet_transactions WHERE owner=:o AND event=:e AND held=:h",
+            o=r["owner"], e="reserve:"+k, h=price)
+        if (not wan_access(user) or user["suspended"] or
+                (user["role"] != "admin" and (k == TRIAL or not funded))):
             fail(d, r, "access")
             return
         try:

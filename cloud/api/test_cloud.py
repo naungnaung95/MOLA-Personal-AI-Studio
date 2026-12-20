@@ -811,3 +811,55 @@ class Suite(unittest.TestCase):
             self.assertTrue(tick(wave=True))
             self.assertFalse(tick(wave=True))
             self.assertEqual(submit.call_count, 2)
+
+    def test_creator_privacy_and_sessions(self):
+        from main import store_asset
+        other = self.account("viewer")
+        owner = self.a.get("/api/me").json()["id"]
+        path = "/api/admin/profiles"
+        gallery = path + "/" + owner
+        with transaction() as d:
+            video = store_asset(d, owner, "video", b"movie")
+            image = store_asset(d, owner, "image", b"private")
+        self.assertEqual(other.get(path).status_code, 403)
+        self.assertEqual(other.get(gallery).status_code, 403)
+        self.assertEqual(other.get(gallery+"/videos/"+video).status_code, 403)
+        project = self.a.post("/api/projects", json={"name":"Session"}).json()["id"]
+        url = "/api/projects/"+project
+        self.assertEqual(other.delete(url).status_code, 404)
+        self.assertTrue(self.a.delete(url).is_success)
+        self.assertFalse(self.a.get("/api/studio").json()["projects"])
+        self.assertEqual(self.a.delete(url).status_code, 404)
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin' WHERE email='viewer@example.org'")
+        self.assertEqual(len(other.get(path).json()["rows"]), 2)
+        self.assertEqual(other.get(path+"?q=a%40").json()["rows"][0]["id"], owner)
+        self.assertEqual([v["id"] for v in other.get(gallery).json()["rows"]], [video])
+        self.assertEqual(other.get(gallery+"/videos/"+image).status_code, 404)
+        self.assertEqual(other.get(gallery+"/videos/"+video).content, b"movie")
+        self.assertTrue(self.a.delete("/api/assets/"+video).is_success)
+        self.assertFalse(other.get(gallery).json()["rows"])
+
+    def test_customer_wan_credits(self):
+        from db import uid
+        from unittest.mock import patch
+        from kie_worker import tick
+        owner = self.a.get("/api/me").json()["id"]
+        project = self.a.post("/api/projects", json={"name":"Test"}).json()["id"]
+        data = dict(project=project, key=uid(), prompt="x"*3000, audio=True)
+        with (patch.dict(os.environ, KIE_ENABLED="1", MOLA_ADMIN_FREE="1", MOLA_CUSTOMER_WAN="0"),
+              patch("storage.remote", return_value="bucket")):
+            self.assertEqual(self.a.post("/api/wan", json=data).status_code, 403)
+            os.environ["MOLA_CUSTOMER_WAN"] = "1"
+            self.assertTrue(self.a.get("/api/me").json()["kie_enabled"])
+            self.assertEqual(self.a.post("/api/admin/wan", json=data).status_code, 403)
+            self.assertEqual(self.a.post("/api/wan", json=data).status_code, 409)
+            with transaction() as d:
+                d.run("UPDATE wallets SET balance=7 WHERE owner=:o", o=owner)
+            job = self.a.post("/api/wan", json=data).json()["id"]
+            self.assertEqual(self.a.post("/api/wan", json=data).json()["id"], job)
+            self.assertEqual(self.a.get("/api/me").json()["reserved"], 7)
+            self.assertEqual(self.a.delete("/api/projects/"+project).status_code, 409)
+            with patch("kie.balance", return_value=90), patch("kie.submit", return_value="fake") as send:
+                self.assertTrue(tick())
+                send.assert_called_once()

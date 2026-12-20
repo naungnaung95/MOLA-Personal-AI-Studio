@@ -98,7 +98,7 @@ DB = Depends(database, scope="function")
 
 
 def current(req: Request, db=DB):
-    user = db.one("""SELECT u.id,u.email,u.role FROM users u JOIN sessions s ON s.owner=u.id
+    user = db.one("""SELECT u.id,u.email,u.role,u.created FROM users u JOIN sessions s ON s.owner=u.id
         WHERE s.token=:t AND s.expires>:n AND u.suspended=0""" + db.lock,
         t=digest(req.cookies.get("__Host-mola","")), n=now())
     require(user, 401)
@@ -249,8 +249,13 @@ def logout(req: Request, response: Response, user=USER, db=DB):
     return {"ok": True}
 
 
+def wan_access(user):
+    return user["role"] == "admin" or (
+        user["role"] == "customer" and os.getenv("MOLA_CUSTOMER_WAN") == "1")
+
+
 def wave_enabled(user):
-    return (user["role"] == "admin" and os.getenv("WAVESPEED_ENABLED") == "1"
+    return (wan_access(user) and os.getenv("WAVESPEED_ENABLED") == "1"
             and os.getenv("WAVESPEED_CONFIGURED") == "1" and bool(storage.remote()))
 
 
@@ -265,7 +270,7 @@ def ai_enabled(user):
 
 @app.get("/api/me")
 def me(user=USER,db=DB):
-    return {**user,"wavespeed_enabled":wave_enabled(user),"admin_free":admin_free(user),"ai_video":ai_enabled(user),"kie_enabled":user["role"]=="admin" and os.getenv("KIE_ENABLED")=="1" and bool(storage.remote()),**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
+    return {**user,"wavespeed_enabled":wave_enabled(user),"admin_free":admin_free(user),"ai_video":ai_enabled(user),"kie_enabled":wan_access(user) and os.getenv("KIE_ENABLED")=="1" and bool(storage.remote()),**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
 
 
 def owned(db, table, key, owner):
@@ -274,6 +279,9 @@ def owned(db, table, key, owner):
     item = db.one(f"SELECT * FROM {table} WHERE id=:i AND owner=:o" + lock,
                   i=str(key),o=owner)
     require(item,404)
+    if table == "projects":
+        require(not db.one("""SELECT id FROM audit_logs WHERE actor=:o
+                AND action='delete session' AND target=:i""", o=owner, i=str(key)), 404)
     if table == "assets":
         require(retention.remaining(item) != 0, 410)
     return item
@@ -288,7 +296,10 @@ def audit(db,user,action,target):
 def studio(user=USER,db=DB):
     result = {table:db.rows(f"SELECT * FROM {table} WHERE owner=:o ORDER BY created DESC LIMIT 100",
                             o=user["id"]) for table in
-              ("projects","characters","prompts","jobs","payments","wallet_transactions")}
+              ("characters","prompts","jobs","payments","wallet_transactions")}
+    result["projects"] = db.rows("""SELECT * FROM projects p WHERE owner=:o AND NOT EXISTS
+        (SELECT 1 FROM audit_logs a WHERE a.actor=p.owner AND a.target=p.id AND a.action='delete session')
+        ORDER BY created DESC, id LIMIT 100""", o=user["id"])
     if user["role"] == "admin":
         errors = db.rows("""SELECT e.job,e.status,r.status AS invoice FROM job_events e
             JOIN jobs j ON j.id=e.job LEFT JOIN provider_requests r ON r.id=j.id
@@ -324,6 +335,48 @@ def project(data: Name,user=USER,db=DB):
     key = uid()
     db.run("INSERT INTO projects VALUES(:i,:o,:s,:n)",i=key,o=user["id"],s=data.name,n=now())
     return {"id":key}
+
+
+@app.delete("/api/projects/{key}")
+def delete_session(key: UUID, user=USER, db=DB):
+    # Keep prompt history, credits and invoices intact for completed sessions.
+    owner = user["id"]
+    owned(db, "projects", key, owner)
+    require(not db.one("""SELECT j.id FROM jobs j JOIN prompts p ON p.id=j.prompt
+        LEFT JOIN provider_requests r ON r.id=j.id
+        WHERE j.owner=:o AND p.project=:i AND
+        (j.status NOT IN ('complete','failed') OR r.status IN ('uncertain','submitted'))""",
+        o=owner, i=str(key)), 409)
+    audit(db, user, "delete session", key)
+    return {"ok": True}
+
+
+@app.get("/api/admin/profiles")
+def creator_profiles(offset: int = 0, q: str = "", user=ADMIN, db=DB):
+    require(offset >= 0 and len(q) <= 120, 422)
+    rows = db.rows("""SELECT id,email,role,created,suspended FROM users
+        WHERE lower(email) LIKE :q ORDER BY created DESC,id LIMIT 21 OFFSET :offset""",
+        q="%" + q.lower() + "%", offset=offset)
+    return {"rows": rows[:20], "more": len(rows) > 20}
+
+
+@app.get("/api/admin/profiles/{owner}")
+def creator_results(owner: UUID, offset: int = 0, user=ADMIN, db=DB):
+    require(offset >= 0, 422)
+    require(db.one("SELECT id FROM users WHERE id=:o", o=str(owner)), 404)
+    rows = db.rows("""SELECT id,created FROM assets a WHERE owner=:o AND kind='video'
+        AND size>0 AND created>:cutoff AND NOT EXISTS (SELECT 1 FROM payments WHERE proof=a.id)
+        ORDER BY created DESC,id LIMIT 13 OFFSET :offset""", o=str(owner),
+        cutoff=now()-retention.LIFETIME, offset=offset)
+    return {"rows": rows[:12], "more": len(rows) > 12}
+
+
+@app.get("/api/admin/profiles/{owner}/videos/{key}")
+def creator_video(owner: UUID, key: UUID, user=ADMIN, db=DB):
+    item = owned(db, "assets", key, str(owner))
+    require(item["kind"] == "video" and not db.one(
+        "SELECT id FROM payments WHERE proof=:i", i=str(key)), 404)
+    return download(item, inline=True)
 
 
 class Character(Name):
@@ -594,6 +647,12 @@ def enqueue_wan(db, user, key, encoded, data):
               VALUES(:i,:o,:p,:k,:v,:status,:n)""",
            i=key,o=user["id"],p=prompt,k=str(data.key),v=encoded,status=status,n=now())
     event(db,key,status)
+
+@app.post("/api/wan")
+def customer_wan(data: WanRequest | WaveRequest, user=USER, db=DB):
+    require(user["role"] == "customer" and wan_access(user), 403)
+    return generate_wan(data, user, db)
+
 
 @app.post("/api/admin/wan")
 def generate_wan(data: WanRequest | WaveRequest, user=ADMIN, db=DB):

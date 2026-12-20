@@ -13,7 +13,7 @@ class WanRequest(BaseModel):
     key: UUID
     project: UUID
     image: UUID|None=None
-    prompt: str=Field(min_length=2,max_length=1500)
+    prompt: str=Field(min_length=2,max_length=3000)
     seconds: Literal[5,10,15]=5
     resolution: Literal["720p","1080p"]="720p"
     audio: bool=True

@@ -4,7 +4,7 @@ import {useRef,useState, type FormEvent} from "react"
 
 type Row = {lease?:number,failure?:string,review?:boolean,id:string,name:string,payload?:string,status:string,result:string,progress?:number,created:number}
 type Props = {
-  visible:boolean, kie:boolean, wave:boolean, projects:Row[], images:Row[], jobs:Row[], available:number, free:boolean,
+  admin:boolean, deleteSession:(id:string)=>Promise<boolean>, visible:boolean, kie:boolean, wave:boolean, projects:Row[], images:Row[], jobs:Row[], available:number, free:boolean,
   request:(path:string,data:object)=>Promise<string>, library:()=>void
 }
 const suggestions=[
@@ -22,7 +22,7 @@ function stage(job:Row,kie:boolean,wave:boolean){
   if(paused)return paused
   return ({queued:"Queued",sending:"Submitting",waiting:"Processing",complete:job.result?"Ready":"Expired",failed:"Failed"} as Record<string,string>)[suffix]||suffix
 }
-export default function Wan({visible,kie,wave,projects,images,jobs,available,free,request,library}:Props){
+export default function Wan({admin,deleteSession,visible,kie,wave,projects,images,jobs,available,free,request,library}:Props){
   const [eco,setEco]=useState(!kie&&wave)
   const [text,setText]=useState(false)
   const [image,setImage]=useState("")
@@ -63,7 +63,7 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
       const id=await request(path,data)
       if(path==="projects"){setProject(id);setCreating(false);setName("")}
       if(path==="assets"){setImage(id);setSelected("draft")}
-      if(path==="admin/wan"){setSelected(id);repeat.current={body:"",key:""}}
+      if(path==="admin/wan"||path==="wan"){setSelected(id);repeat.current={body:"",key:""}}
     }catch(e){setError(e instanceof Error?e.message:"Unable to save. Check your connection.")}
     finally{setPending(false)}
   }
@@ -76,8 +76,9 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
     dialog.current?.close()
     if(review!==signature||blocked||pending){setError("Settings changed. Review the estimate again.");return}
     if(repeat.current.body!==body)repeat.current={body,key:crypto.randomUUID()}
-    void submit("admin/wan",{...payload,key:repeat.current.key})
+    void submit(admin?"admin/wan":"wan",{...payload,key:repeat.current.key})
   }
+  if(!visible)return null
   return <div className="director">
     <section className="deck" aria-label="Generation controls">
       <div className="lineup"><h2>New generation</h2><span className={enabled?"live":"paused"}>{enabled?"Enabled":"Preview only"}</span></div>
@@ -87,6 +88,9 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
         {!!projects.length&&<button type="button" className="plain" onClick={()=>setCreating(false)}>Cancel</button>}
       </form>:<div className="new-film"><label>Project<select value={chosen?.id} onChange={e=>setProject(e.target.value)}>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <button className="small-cta" onClick={()=>setCreating(true)}>+ New</button></div>}
+      {chosen&&!creating&&<button type="button" disabled={pending} className="delete-asset" onClick={async()=>{
+        if(await deleteSession(chosen.id)){setProject("");setImage("");setPrompt("");setSelected("draft");setError("")}
+      }}>Delete session</button>}
       <form onSubmit={generate}>
         <div className="pair" aria-label="Video model">{[false,true].map(v=><button key={String(v)} type="button" aria-pressed={eco===v} onClick={()=>setEco(v)}>
           <b>{v?"Wan 2.2 5B":"Wan 2.6"}</b><small>{v?"WaveSpeed":"KIE"}{!(v?wave:kie)?" · Off":""}</small>
@@ -95,8 +99,12 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
           <button type="button" aria-pressed={needsImage} onClick={()=>setText(false)}>Image to video</button>
           <button type="button" aria-pressed={!needsImage} disabled={eco} onClick={()=>setText(true)}>Text to video</button>
         </div>
-        {needsImage&&<div className="source-line">
-          <label className="attach">{source?<img alt="Source" src={"/api/assets/"+image+"/preview"}/>:"+ Upload image"}
+        {needsImage&&<section className="source-photos">
+          <div className="lineup"><b>Source photo</b>
+            {source&&<button type="button" className="plain" onClick={()=>{setImage("");setSelected("draft")}}>Remove photo</button>}
+          </div>
+          <div className="source-line">
+          <label className="attach">{source?<img alt="Source" src={"/api/assets/"+image+"/preview"}/>:"+ Add photo"}
             <input aria-label="Upload source image" type="file" accept="image/jpeg,image/png" disabled={pending} onChange={e=>{
               const file=e.target.files?.[0];e.target.value=""
               if(!file)return
@@ -105,23 +113,25 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
             }}/>
           </label>
           <select aria-label="Library image" value={source?.id||""} onChange={e=>{setImage(e.target.value);setSelected("draft")}}>
-            <option value="">{images.length?"Choose from Library":"JPG or PNG · 5 MB"}</option>
+            <option value="">{images.length?"Saved photos":"JPG or PNG · 5 MB"}</option>
             {images.map(i=><option key={i.id} value={i.id}>Image {i.id.slice(0,8)}</option>)}
           </select>
-        </div>}
-        <label><span className="lineup">Prompt<small>{prompt.length} / 1500</small></span>
-          <textarea required minLength={2} maxLength={1500} rows={3} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Describe your scene, movement and light…"/>
+          </div>
+          <small>{source?"Click the image to replace it.":"Upload directly from your device."} JPG or PNG · 5 MB max</small>
+        </section>}
+        <label><span className="lineup">Prompt<small>{prompt.length} / 3000</small></span>
+          <textarea required minLength={2} maxLength={3000} rows={3} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Describe your scene, movement and light…"/>
         </label>
-        <div className="suggestions">{suggestions.map(([title,copy])=><button type="button" key={title} onClick={()=>setPrompt(p=>(p.trim()+" "+copy).trim().slice(0,1500))}>+ {title}</button>)}</div>
+        <div className="suggestions">{suggestions.map(([title,copy])=><button type="button" key={title} onClick={()=>setPrompt(p=>(p.trim()+" "+copy).trim().slice(0,3000))}>+ {title}</button>)}</div>
         {eco?<p>720p image animation. WaveSpeed sets the duration and audio.</p>:<div className="choices">
           <label>Resolution<select value={res} onChange={e=>setRes(e.target.value)}><option>720p</option><option>1080p</option></select></label>
           <label>Duration<select value={secs} onChange={e=>setSecs(Number(e.target.value))}>{[5,10,15].map(n=><option key={n} value={n}>{n} sec</option>)}</select></label>
           <label>Audio<select disabled={!needsImage} value={!needsImage||audio?"on":"off"} onChange={e=>setAudio(e.target.value==="on")}><option value="on">On</option><option value="off">Off</option></select></label>
         </div>}
-        <div className="lineup estimate"><span>Estimate</span><b>{price} · {amount} MOLA</b></div>
+        <div className="lineup estimate"><span>Estimate</span><b>{admin?price+" · ":""}{amount} MOLA</b></div>
         {error&&<p role="alert">{error}</p>}
         <button className="primary-button" disabled={pending||!!blocked}>{pending?"Saving…":blocked||"Review generation →"}</button>
-        {!enabled&&<p>Start the {provider} worker to enable paid generation.</p>}
+        {!enabled&&<p>{admin?"Start the "+provider+" worker to enable paid generation.":"Generation is offline. You can still prepare a photo and prompt."}</p>}
       </form>
     </section>
     <div className="screen-column">
@@ -138,7 +148,7 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
           needsImage&&source?<img alt="Source frame" src={"/api/assets/"+source.id+"/preview"}/>:<span className="sample">Concept art</span>}
         </div>
         <div className="lineup details"><span>{shown?(spec.model==="wan22"?"Wan 2.2 5B · 720p":"Wan 2.6 · "+spec.resolution+" · "+spec.seconds+"s"):format}</span>
-          {shown?.result?<a href={"/api/assets/"+shown.result}>Download MP4 ↓</a>:<button className="plain" onClick={library}>Open Library ↗</button>}</div>
+          {shown?.result?<a href={"/api/assets/"+shown.result}>Download MP4 ↓</a>:<button className="plain" onClick={library}>Open Profile ↗</button>}</div>
       </section>
       <section className="deck recent">
         <div className="lineup"><h2>Recent generations</h2><small>Latest {Math.min(history.length,5)}</small></div>
@@ -151,8 +161,8 @@ export default function Wan({visible,kie,wave,projects,images,jobs,available,fre
       <h2 id="review-heading">Confirm paid generation</h2>
       <p>{chosen?.name} · {eco?"Wan 2.2 5B":"Wan 2.6"} · {format}</p>
       <p>Your {needsImage?"image and prompt":"prompt"} will be sent to {provider}. Only submit content you have permission to share.</p>
-      <b>Estimated charge · {price} + {amount} MOLA</b>
-      <p>Provider charges apply even when your MOLA fee is waived.</p>
+      <b>Estimated charge · {admin?price+" + ":""}{amount} MOLA</b>
+      {admin&&<p>Provider charges apply even when your MOLA fee is waived.</p>}
       <div className="lineup"><button className="plain" type="button" onClick={()=>dialog.current?.close()}>Cancel</button><button className="primary-button" disabled={pending||!!blocked||review!==signature} onClick={confirmJob}>Generate video</button></div>
     </dialog>
   </div>

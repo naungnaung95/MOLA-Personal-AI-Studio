@@ -2,6 +2,7 @@ name: mola-cloud
 x-app: &app
   build: ./api
   environment: &common_env
+    MOLA_CUSTOMER_WAN: ${MOLA_CUSTOMER_WAN:-0}
     DATABASE_URL: postgresql+psycopg://mola:${POSTGRES_PASSWORD:?use a random hex password}@postgres/mola
     MEDIA: /media-store
     ORIGIN: https://${SITE:-localhost}
