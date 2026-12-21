@@ -186,6 +186,8 @@ start|live)
   fi
   compose config --quiet
   prepare_images
+  # Discard only stopped preview gateways whose Docker writable layer may be lost.
+  compose rm -f gateway
   compose --profile "*" stop -t 120 kie_worker wavespeed_worker
   # Keep disabled workers out of the resulting preview, including their keys.
   compose --profile "*" rm -f kie_worker wavespeed_worker
@@ -207,7 +209,27 @@ creator)
   fi
   compose config --quiet
   prepare_images
+  # Discard only stopped preview gateways whose Docker writable layer may be lost.
+  compose rm -f gateway
   compose up --no-build --pull never -d --wait --wait-timeout 180 backend frontend gateway render_worker
+  verify_creator
+  ;;
+gateway)
+  # A Codespace restart can leave Caddy with an unusable writable layer.
+  # Do not start, stop or reconfigure any application or provider service.
+  export COMPOSE_REMOVE_ORPHANS=false
+  for service in backend frontend; do
+    name="mola-preview-$service-1"
+    if [[ $(docker inspect --format '{{.State.Health.Status}}' "$name") != healthy ]]; then
+      echo "$name is not healthy. Check its status before repairing the gateway." >&2
+      exit 1
+    fi
+  done
+  [[ -f Caddyfile ]] || { echo "Missing cloud/Caddyfile"; exit 1; }
+  compose config --quiet
+  docker image inspect caddy:2-alpine >/dev/null 2>&1 || docker pull caddy:2-alpine
+  compose rm -f gateway
+  compose up -d --no-deps --no-build --pull never gateway
   verify_creator
   ;;
 verify)
@@ -241,6 +263,6 @@ print("Admin verified. Sign in again.")
   ;;
 status) compose --profile "*" ps -a ;;
 stop) compose --profile "*" down -t 120 ;;
-*) echo 'Usage: bash video-studio.sh [verify|creator|start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
+*) echo 'Usage: bash video-studio.sh [gateway|verify|creator|start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
 esac
 
