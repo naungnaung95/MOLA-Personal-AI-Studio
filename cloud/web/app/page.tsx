@@ -1,13 +1,14 @@
 "use client"
 import StoryboardPreview from "./StoryboardPreview"
 import "./studio.css"
+import ProviderPanel from "./ProviderPanel"
 import Wan from "./Wan"
 import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useRef,useId,useState,FormEvent} from "react"
 
 type User = {created:number,wavespeed_enabled?:boolean,admin_free?:boolean,kie_enabled?:boolean,ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
-type Item = {id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
+type Item = {job_status?:string,id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
   amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
@@ -25,6 +26,7 @@ async function api(path:string, data?:object, initial=false, method?:"GET"|"POST
     throw Error(await registrationError(res,path))
   if (!res.ok) {
     if((path==="admin/wan"||path==="wan")&&res.status===409)throw Error("Check your balance, existing jobs and pending invoices before retrying.")
+    if(path.startsWith("admin/providers/recover/"))throw Error("Result check unavailable. Refresh invoices and check worker status.")
     if(path.startsWith("admin/reconcile/")&&res.status===409)throw Error("This job is active or already settled. Refresh the dashboard.")
     if((path==="admin/wan"||path==="wan")&&res.status===503)throw Error("Provider unavailable. Check the selected worker.")
     if(path.startsWith("projects/")&&res.status===409)throw Error("Finish active jobs and resolve pending invoices before deleting this session.")
@@ -670,6 +672,7 @@ export default function Home(){
             <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh</button></div>}
 
           {page==="Admin"&&user.role==="admin"&&<div className="page-stack">
+            <ProviderPanel request={api}/>
             <CreatorDirectory/>
             <section className="content-card"><h2>Manual transactions</h2><p>Verify the transaction yourself. Use fictional payments during testing.</p>
               <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh dashboard</button>
@@ -682,7 +685,13 @@ export default function Home(){
             <section className="content-card"><h2>Recent transactions</h2>{rows("manualLog").map(r=><article key={r.id}>{new Date(r.created*1000).toLocaleString()} · {r.email} · {r.reference} · {r.amount_mmk} MMK · {r.delta} credits</article>)}</section>
             <section className="content-card"><h2>Accounts</h2>{rows("users").map(u=><article key={u.id}>{u.email} · {u.role}{u.role==="customer"&&<button onClick={()=>{if(confirm((u.suspended?"Restore ":"Suspend ")+u.email+"?"))void act("admin/suspend/"+u.id+"?block="+!u.suspended)}}>{u.suspended?"Restore":"Suspend"}</button>}</article>)}</section>
             <section className="content-card"><h2>Provider budget</h2>{!rows("budgets").length&&<p>No recorded requests.</p>}{rows("budgets").map(b=><article key={b.month}>{b.month} · spent ${(b.spent/100).toFixed(2)} · held ${(b.reserved/100).toFixed(2)} · {b.spent+b.reserved>=2000?"Blocked":b.spent+b.reserved>=1800?"Hold":b.spent+b.reserved>=1500?"Warning":b.spent+b.reserved>=1000?"Review":"Within budget"}</article>)}</section>
-            <section className="content-card"><h2>Invoice review</h2><p>Match the request to the provider’s task history. Enter zero only for a verified no-charge result. An unknown task ID does not confirm a refund.</p>{!rows("unsettled").length&&<p>No outstanding reservations.</p>}{rows("unsettled").map(r=><form key={r.id} onSubmit={e=>{e.preventDefault();const cents=Number(new FormData(e.currentTarget).get("cents"));if(confirm("Verified the final invoice for "+r.id+" at "+cents+" cents? This permanently closes the hold."))void act("admin/reconcile/"+r.id,{cents,confirmed:true})}}><p>{r.month} · {r.status} · {r.estimate} cents held</p><p>Request {r.id} · Provider ID {r.external_id||"unknown"}</p><label>Confirmed cost in US cents<input name="cents" type="number" min={0} max={1000000} step={1} required/></label><button className="primary-button">Record final amount</button></form>)}</section>
+            <section className="content-card"><h2>Invoice review</h2><p>Match the request to the provider’s task history. Enter zero only for a verified no-charge result. An unknown task ID does not confirm a refund.</p>{!rows("unsettled").length&&<p>No outstanding reservations.</p>}{rows("unsettled").map(r=><form key={r.id} onSubmit={e=>{e.preventDefault();const cents=Number(new FormData(e.currentTarget).get("cents"));if(confirm("Verified the final invoice for "+r.id+" at "+cents+" cents? This permanently closes the hold."))void act("admin/reconcile/"+r.id,{cents,confirmed:true})}}><p>{r.month} · {r.status} · {r.estimate} cents held</p><p>Request {r.id} · Provider ID {r.external_id||"unknown"}</p>
+              {r.status==="submitted"&&r.external_id&&r.job_status==="failed"&&<button type="button" className="subtle-button" onClick={()=>{
+                if(confirm("Check the existing task once? A recovered video goes to the original owner. No new generation or wallet charge."))void act("admin/providers/recover/"+r.id)
+              }}>Recover existing video</button>}
+              {r.job_status?.endsWith("_recover")&&<p>Checking the existing result. Refresh dashboard for updates.</p>}
+              {!r.external_id&&<p>Missing task ID. Verify provider history before settling or retrying.</p>}
+              <label>Confirmed cost in US cents<input name="cents" type="number" min={0} max={1000000} step={1} required/></label><button className="primary-button">Record final amount</button></form>)}</section>
             <section className="content-card"><h2>Recent jobs</h2>{!rows("queue").length&&<p>No jobs.</p>}{rows("queue").map(j=><article key={j.id}>{j.id.slice(0,8)} · {j.status}</article>)}</section>
             <section className="content-card"><h2>Audit trail</h2>{!rows("audit").length&&<p>No events.</p>}{rows("audit").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.action} · {a.actor.slice(0,8)} → {a.target.slice(0,8)}</article>)}</section>
           </div>}

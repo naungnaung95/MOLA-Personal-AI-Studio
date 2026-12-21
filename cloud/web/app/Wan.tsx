@@ -20,7 +20,7 @@ function stage(job:Row,kie:boolean,wave:boolean){
   const suffix=job.status.replace(/^(wave|kie)_/,"")
   const paused=pausedReason(job,kie,wave)
   if(paused)return paused
-  return ({queued:"Queued",sending:"Submitting",waiting:"Processing",complete:job.result?"Ready":"Expired",failed:"Failed"} as Record<string,string>)[suffix]||suffix
+  return ({recover:"Checking saved result",queued:"Queued",sending:"Submitting",waiting:"Processing",complete:job.result?"Ready":"Expired",failed:"Failed"} as Record<string,string>)[suffix]||suffix
 }
 export default function Wan({admin,deleteSession,visible,kie,wave,projects,images,jobs,available,free,request,library}:Props){
   const [eco,setEco]=useState(!kie&&wave)

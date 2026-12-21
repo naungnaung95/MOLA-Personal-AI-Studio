@@ -44,9 +44,12 @@ verify_creator() {
 compose() {
   docker compose --project-directory "$PWD" -p mola-preview -f - "$@" <<'YAML'
 name: mola-preview
+volumes:
+  provider_state: {}
 x-runtime: &runtime
     build: ./api
     environment: &common
+      MOLA_PROVIDER_DIR: /provider-state
       MOLA_CUSTOMER_WAN: "${MOLA_CUSTOMER_WAN:-0}"
       NEON_DATABASE_URL: ${NEON_DATABASE_URL:?Missing Neon URL}
       R2_ENDPOINT: ${R2_ENDPOINT:?Missing R2 endpoint}
@@ -58,6 +61,7 @@ x-runtime: &runtime
       MEDIA: /media-store
       MOLA_AI_VIDEO: "0"
     volumes:
+      - provider_state:/provider-state
       - ./staging/launch.py:/app/preview_launch.py:ro
     command:
       - python
@@ -219,3 +223,4 @@ status) compose --profile "*" ps -a ;;
 stop) compose --profile "*" down -t 120 ;;
 *) echo 'Usage: bash video-studio.sh [verify|creator|start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
 esac
+

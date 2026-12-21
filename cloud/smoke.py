@@ -38,9 +38,24 @@ def check_video_ui(browser):
     me = {"email": "demo@example.org", "role": "admin", "balance": 0, "reserved": 0,
           "admin_free": True, "kie_enabled": False, "wavespeed_enabled": False}
 
+    panel = {"today": 20, "monthly": 105, "held": 5, "invoices": 1, "cards": [
+        {"id": key, "configured": True, "online": True, "paused": False, "queued": 0, "version": None}
+        for key in ("kie", "wave", "customers")
+    ]}
+
     def fake(route):
         import json
         path = route.request.url.split("/api/")[-1]
+        if path.startswith("admin/profiles"):
+            return route.fulfill(json={"rows": [], "more": False})
+        if path == "admin/providers":
+            return route.fulfill(json=panel)
+        if path == "admin/providers/check":
+            panel["cards"][0].update(balance=40, clips=1, status="Connected", checked=1234)
+            return route.fulfill(json={"requested": ["kie"]})
+        if path == "admin/providers/switch/kie":
+            panel["cards"][0].update(paused=route.request.post_data_json["paused"])
+            return route.fulfill(json=panel)
         if path == "admin/wan":
             body = route.request.post_data_json
             submitted.append(body)
@@ -80,6 +95,17 @@ def check_video_ui(browser):
     expect(page.get_by_role("heading", name="Admin credit waiver")).to_be_visible()
     expect(page.get_by_role("heading", name="Payment simulator")).to_be_visible()
     check_wallet_prices(page)
+    page.get_by_role("button", name="Admin", exact=True).click()
+    panel_ui = page.get_by_role("region", name="AI provider management")
+    expect(panel_ui).to_contain_text("$1.05")
+    panel_ui.get_by_role("button", name="Test APIs & refresh balances").click()
+    expect(panel_ui).to_contain_text("Low balance")
+    page.once("dialog", lambda dialog: dialog.accept())
+    panel_ui.get_by_role("button", name="Pause KIE").click()
+    expect(panel_ui.get_by_role("button", name="Resume KIE")).to_be_visible()
+    page.set_viewport_size({"width": 375, "height": 800})
+    assert panel_ui.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    assert len(submitted) == 1
     page.close()
 
 

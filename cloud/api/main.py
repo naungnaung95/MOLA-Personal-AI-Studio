@@ -1,3 +1,4 @@
+import provider_panel as panel
 import storage
 import wan_errors
 import retention
@@ -270,7 +271,12 @@ def ai_enabled(user):
 
 @app.get("/api/me")
 def me(user=USER,db=DB):
-    return {**user,"wavespeed_enabled":wave_enabled(user),"admin_free":admin_free(user),"ai_video":ai_enabled(user),"kie_enabled":wan_access(user) and os.getenv("KIE_ENABLED")=="1" and bool(storage.remote()),**db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
+    access = user["role"] == "admin" or panel.allowed(db, "customers")
+    return {**user, "wavespeed_enabled": access and wave_enabled(user) and panel.allowed(db, "wave"),
+            "admin_free":admin_free(user), "ai_video":ai_enabled(user),
+            "kie_enabled": access and wan_access(user) and os.getenv("KIE_ENABLED")=="1"
+            and bool(storage.remote()) and panel.allowed(db, "kie"),
+            **db.one("SELECT balance,reserved FROM wallets WHERE owner=:o",o=user["id"])}
 
 
 def owned(db, table, key, owner):
@@ -514,7 +520,7 @@ def overview(user=ADMIN,db=DB):
             "manual":db.rows("""SELECT m.*,u.email FROM manual_transactions m
                 JOIN users u ON u.id=m.owner ORDER BY m.created DESC LIMIT 100"""),
             "jobs":db.rows("SELECT id,status,attempts FROM jobs ORDER BY created DESC LIMIT 100"),
-            "unsettled":db.rows("SELECT * FROM provider_requests WHERE status != 'closed' ORDER BY month,id LIMIT 100"),
+            "unsettled":db.rows("SELECT r.*, j.status AS job_status FROM provider_requests r LEFT JOIN jobs j ON j.id=r.id WHERE r.status != 'closed' ORDER BY r.month,r.id LIMIT 100"),
             "usage":db.rows("SELECT * FROM provider_usage ORDER BY created DESC LIMIT 100"),
             "budgets":db.rows("SELECT * FROM provider_budgets ORDER BY month DESC LIMIT 12"),
             "audit":db.rows("SELECT * FROM audit_logs ORDER BY created DESC LIMIT 100")}
@@ -530,7 +536,7 @@ def reconcile_invoice(key: UUID, data: Invoice, user=ADMIN, db=DB):
     from providers import settle
     require(data.confirmed, 422)
     job = db.one("SELECT status FROM jobs WHERE id=:i"+db.lock, i=str(key))
-    if job and job["status"] in {"kie_sending","kie_waiting","wave_sending","wave_waiting"}:
+    if job and job["status"] in {"kie_recover","wave_recover","kie_sending","kie_waiting","wave_sending","wave_waiting"}:
         raise HTTPException(409, "Wait for the active task to finish before settling")
     try:
         settle(db, str(key), data.cents)
@@ -674,10 +680,12 @@ def generate_wan(data: WanRequest | WaveRequest, user=ADMIN, db=DB):
         original = json.loads(previous["payload"])
         require("credits" in original and {**original, "credits": mola} == payload)
         return {"id":previous["id"]}
+    require(panel.allowed(db, "wave" if wave else "kie"), 503)
+    require(user["role"] == "admin" or panel.allowed(db, "customers"), 503)
     # current() locks this owner. A new client key must not bypass a pending invoice.
     for pending in db.rows("""SELECT j.payload FROM jobs j
             LEFT JOIN provider_requests r ON r.id=j.id
-            WHERE j.owner=:o AND (j.status IN ('kie_queued','kie_sending','kie_waiting',
+            WHERE j.owner=:o AND (j.status IN ('kie_recover','wave_recover','kie_queued','kie_sending','kie_waiting',
                 'wave_queued','wave_sending','wave_waiting') OR
                 (j.status='failed' AND r.status IN ('uncertain','submitted')))""", o=owner):
         old = json.loads(pending["payload"])
@@ -697,3 +705,50 @@ def generate_wan(data: WanRequest | WaveRequest, user=ADMIN, db=DB):
     enqueue_wan(db, user, key, encoded, data)
     audit(db,user,"WaveSpeed Wan 2.2 requested" if wave else "Wan generation requested",key)
     return {"id":key}
+
+
+@app.get("/api/admin/providers")
+def provider_summary(user=ADMIN, db=DB):
+    return panel.snapshot(db)
+
+
+@app.post("/api/admin/providers/check")
+def check_balances(user=ADMIN):
+    return {"requested": [key for key in panel.COST if panel.request_check(key)]}
+
+
+class Switch(Input):
+    paused: bool = Field(strict=True)
+    version: UUID | None
+    confirmed: Literal[True]
+
+
+@app.post("/api/admin/providers/switch/{name}")
+def switch_provider(name: Literal["kie","wave","customers"], data: Switch, user=ADMIN, db=DB):
+    # Serialize operators and reject stale screens, including same-second writes.
+    if db.lock:
+        db.run("SELECT pg_advisory_xact_lock(312004)")
+    old = panel.latest(db, name)
+    require((old["id"] if old else None) == (str(data.version) if data.version else None))
+    require(not old or old["created"] < now())
+    require(panel.allowed(db, name) == data.paused)
+    audit(db, user, "generation paused" if data.paused else "generation resumed", panel.TARGETS[name])
+    return panel.snapshot(db)
+
+
+@app.post("/api/admin/providers/recover/{key}")
+def recover_result(key: UUID, user=ADMIN, db=DB):
+    # No arbitrary task-ID attachment. Only re-read this job's already recorded provider result.
+    job = db.one("SELECT * FROM jobs WHERE id=:i"+db.lock, i=str(key))
+    require(job and job["status"] == "failed" and job["result"] is None)
+    request = db.one("SELECT * FROM provider_requests WHERE id=:i"+db.lock, i=str(key))
+    require(request and request["status"] == "submitted" and request["external_id"])
+    payload = json.loads(job["payload"])
+    require("credits" in payload)
+    name = "wave" if payload.get("model") == "wan22" else "kie"
+    require(panel.online(name), 503)
+    require(db.one("SELECT id FROM job_events WHERE job=:i AND status=:s",
+                   i=str(key), s=name+"_sending"))
+    db.run("UPDATE jobs SET status=:s,lease=0 WHERE id=:i", s=name+"_recover", i=str(key))
+    audit(db, user, "recheck existing result", key)
+    return {"ok":True}

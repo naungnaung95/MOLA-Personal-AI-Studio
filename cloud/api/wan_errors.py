@@ -2,6 +2,7 @@
 import re
 
 REASONS = {
+    "paused": "Generation paused by administrator. No new task was submitted.",
     "source": "Check image access, format and size.",
     "balance": "Insufficient provider credits.",
     "preflight": "Could not verify the provider account or balance.",
