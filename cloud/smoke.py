@@ -38,9 +38,24 @@ def check_video_ui(browser):
     me = {"email": "demo@example.org", "role": "admin", "balance": 0, "reserved": 0,
           "admin_free": True, "kie_enabled": False, "wavespeed_enabled": False}
 
+    panel = {"today": 20, "monthly": 105, "held": 5, "invoices": 1, "cards": [
+        {"id": key, "configured": True, "online": True, "paused": False, "queued": 0, "version": None}
+        for key in ("kie", "wave", "customers")
+    ]}
+
     def fake(route):
         import json
         path = route.request.url.split("/api/")[-1]
+        if path.startswith("admin/profiles"):
+            return route.fulfill(json={"rows": [], "more": False})
+        if path == "admin/providers":
+            return route.fulfill(json=panel)
+        if path == "admin/providers/check":
+            panel["cards"][0].update(balance=40, clips=1, status="Connected", checked=1234)
+            return route.fulfill(json={"requested": ["kie"]})
+        if path == "admin/providers/switch/kie":
+            panel["cards"][0].update(paused=route.request.post_data_json["paused"])
+            return route.fulfill(json=panel)
         if path == "admin/wan":
             body = route.request.post_data_json
             submitted.append(body)
@@ -80,6 +95,17 @@ def check_video_ui(browser):
     expect(page.get_by_role("heading", name="Admin credit waiver")).to_be_visible()
     expect(page.get_by_role("heading", name="Payment simulator")).to_be_visible()
     check_wallet_prices(page)
+    page.get_by_role("button", name="Admin", exact=True).click()
+    panel_ui = page.get_by_role("region", name="AI provider management")
+    expect(panel_ui).to_contain_text("$1.05")
+    panel_ui.get_by_role("button", name="Test APIs & refresh balances").click()
+    expect(panel_ui).to_contain_text("Low balance")
+    page.once("dialog", lambda dialog: dialog.accept())
+    panel_ui.get_by_role("button", name="Pause KIE").click()
+    expect(panel_ui.get_by_role("button", name="Resume KIE")).to_be_visible()
+    page.set_viewport_size({"width": 375, "height": 800})
+    assert panel_ui.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    assert len(submitted) == 1
     page.close()
 
 
@@ -119,6 +145,11 @@ def smoke():
                 preview = page.locator(".film-studio .monitor").bounding_box()
                 settings = page.locator(".film-studio .output-settings").bounding_box()
                 if width == 1280:
+                    controls = [page.locator(".project-bar "+field).bounding_box()
+                                for field in ("select", "input", "button.primary-button")]
+                    assert abs(controls[0]["width"] - controls[1]["width"]) <= 1
+                    assert all(abs(c["y"] - controls[0]["y"]) <= 1 and
+                               c["height"] == controls[0]["height"] for c in controls)
                     assert settings["x"] >= preview["x"] + preview["width"]
                 else:
                     assert settings["y"] >= preview["y"] + preview["height"]
@@ -126,7 +157,7 @@ def smoke():
             page.get_by_role("button", name="Create project").click()
             project = page.get_by_role("combobox", name="Project", exact=True)
             expect(project).to_contain_text("Test storyboard")
-            page.get_by_role("button", name="Library", exact=True).click()
+            page.get_by_role("button", name="Profile", exact=True).click()
             image = BytesIO()
             Image.new("RGB", (32, 24), "blue").save(image, format="PNG")
             page.locator('input[type="file"]').set_input_files({
@@ -140,7 +171,7 @@ def smoke():
             import_panel = page.locator(".import-panel")
             expect(output_panel).to_be_visible()
             expect(import_panel).to_be_visible()
-            expect(page.get_by_role("heading", name="Media Studio")).to_be_visible()
+            expect(page.get_by_role("heading", name="My creations")).to_be_visible()
             expect(output_panel.get_by_role("heading", name="Video Exports")).to_be_visible()
             expect(import_panel.get_by_role("heading", name="Media Library")).to_be_visible()
             file_input = import_panel.locator('input[type="file"]')
@@ -201,7 +232,7 @@ def smoke():
             for width in (375, 1280):
                 page.set_viewport_size({"width": width, "height": 800})
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            page.get_by_role("button", name="Library", exact=True).click()
+            page.get_by_role("button", name="Profile", exact=True).click()
             page.once("dialog", lambda dialog: dialog.accept())
             page.get_by_role("button", name="Delete photo", exact=True).click()
             expect(page.locator(".library-image-card")).to_have_count(0)
@@ -218,6 +249,16 @@ def smoke():
             expect(page.locator(".monitor-frame img")).to_have_js_property("naturalWidth", 32)
             page.get_by_role("button", name="Remove scene", exact=True).click()
             expect(page.locator(".scene-row")).to_have_count(0)
+            page.get_by_role("button", name="AI Video", exact=True).click()
+            page.get_by_label("Upload source image").set_input_files({
+                "name": "frame.png", "mimeType": "image/png", "buffer": image.getvalue()
+            })
+            expect(page.get_by_alt_text("Source", exact=True)).to_be_visible()
+            page.get_by_role("button", name="Remove photo").click()
+            expect(page.get_by_alt_text("Source", exact=True)).to_have_count(0)
+            page.once("dialog", lambda dialog: dialog.accept())
+            page.get_by_role("button", name="Delete session").click()
+            expect(page.get_by_placeholder("Project name")).to_be_visible()
             page.get_by_role("button", name="Wallet", exact=True).click()
             check_wallet_prices(page)
             expect(page.get_by_role("heading", name="Payment simulator")).to_have_count(0)

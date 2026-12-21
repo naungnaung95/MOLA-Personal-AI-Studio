@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Private MOLA video workspace. Run in the Codespace from the repository root or cloud/.
+# Run "bash video-studio.sh creator" to rebuild the API and web UI without paid workers.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)/cloud"
 : "${CODESPACE_NAME:?Run in GitHub Codespaces}"
@@ -19,12 +20,37 @@ case "$mode" in
     fi
     ;;
 esac
+# Compose can return before the gateway accepts connections. Discard partial responses.
+preview_get() {
+  local attempt body
+  for attempt in {1..10}; do
+    if body=$(curl --noproxy '*' --connect-timeout 2 --max-time 5 -fsS "http://127.0.0.1:8080$1"); then
+      printf '%s' "$body"
+      return 0
+    fi
+    if (( attempt < 10 )); then sleep 2; fi
+  done
+  echo "Gateway check failed for $1. Inspect docker logs --tail 20 mola-preview-gateway-1" >&2
+  return 1
+}
+verify_creator() {
+  local health html
+  health=$(preview_get /api/health) || return 1
+  printf '%s\n' "$health"
+  html=$(preview_get /) || return 1
+  [[ "$html" == *'data-creator="profiles"'* ]] || { echo "Unexpected UI on port 8080."; exit 1; }
+  printf '\nCreator UI verified. Keep port 8080 private.\n%s\n' "$MOLA_PREVIEW"
+}
 compose() {
   docker compose --project-directory "$PWD" -p mola-preview -f - "$@" <<'YAML'
 name: mola-preview
+volumes:
+  provider_state: {}
 x-runtime: &runtime
     build: ./api
     environment: &common
+      MOLA_PROVIDER_DIR: /provider-state
+      MOLA_CUSTOMER_WAN: "${MOLA_CUSTOMER_WAN:-0}"
       NEON_DATABASE_URL: ${NEON_DATABASE_URL:?Missing Neon URL}
       R2_ENDPOINT: ${R2_ENDPOINT:?Missing R2 endpoint}
       R2_BUCKET: mola-media
@@ -35,6 +61,7 @@ x-runtime: &runtime
       MEDIA: /media-store
       MOLA_AI_VIDEO: "0"
     volumes:
+      - provider_state:/provider-state
       - ./staging/launch.py:/app/preview_launch.py:ro
     command:
       - python
@@ -148,9 +175,23 @@ start|live)
     compose logs --tail 12 backend
     exit 1
   }
-  curl --retry 6 --retry-connrefused --max-time 15 -fsS http://127.0.0.1:8080/api/health
-  curl --retry 3 --max-time 15 -fsS http://127.0.0.1:8080/ -o /dev/null
+  preview_get /api/health
+  preview_get / >/dev/null
   printf '\nPreview ready. Keep port 8080 Private.\n%s\n' "$MOLA_PREVIEW"
+  ;;
+creator)
+  # Refresh API and UI together. Never launch, stop or remove paid workers.
+  running=$(docker ps --filter label=com.docker.compose.project=mola-preview --format '{{.Label "com.docker.compose.service"}}')
+  if grep -Eq '^(kie_worker|wavespeed_worker)$' <<<"$running"; then
+    echo "Paid workers are running. Finish active jobs before rebuilding with the original live mode."
+    exit 1
+  fi
+  compose config --quiet
+  compose up --build -d --wait --wait-timeout 180 backend frontend gateway render_worker
+  verify_creator
+  ;;
+verify)
+  verify_creator
   ;;
 admin)
   # Only the authenticated first account can be promoted. No password in arguments.
@@ -180,5 +221,6 @@ print("Admin verified. Sign in again.")
   ;;
 status) compose --profile "*" ps -a ;;
 stop) compose --profile "*" down -t 120 ;;
-*) echo 'Usage: bash video-studio.sh [start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
+*) echo 'Usage: bash video-studio.sh [verify|creator|start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
 esac
+

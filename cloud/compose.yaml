@@ -2,6 +2,8 @@ name: mola-cloud
 x-app: &app
   build: ./api
   environment: &common_env
+    MOLA_PROVIDER_DIR: /provider-state
+    MOLA_CUSTOMER_WAN: ${MOLA_CUSTOMER_WAN:-0}
     DATABASE_URL: postgresql+psycopg://mola:${POSTGRES_PASSWORD:?use a random hex password}@postgres/mola
     MEDIA: /media-store
     ORIGIN: https://${SITE:-localhost}
@@ -9,7 +11,7 @@ x-app: &app
     R2_ENDPOINT: ${R2_ENDPOINT:-}
     AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
     AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-  volumes: [media:/media-store]
+  volumes: [media:/media-store,provider_state:/provider-state]
   depends_on:
     migrate: {condition: service_completed_successfully}
   restart: unless-stopped
@@ -112,6 +114,7 @@ services:
     depends_on: [backend,frontend]
     restart: unless-stopped
 volumes:
+  provider_state: {}
   db: {}
   media: {}
   certs: {}

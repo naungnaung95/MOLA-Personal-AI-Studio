@@ -1,9 +1,10 @@
 """Persisted Wan worker with isolated provider queues. Never resubmits an ambiguous createTask."""
 import json,logging,os,time
 import wan_errors
+import provider_panel as panel
 import kie,providers,storage,wavespeed
 from db import now,transaction
-from main import credit,event,store_asset
+from main import credit,event,store_asset,wan_access
 
 TRIAL="efc5cb03-dfc1-492e-84b1-a54c762e802b"
 
@@ -83,7 +84,16 @@ def start(row, wave=False):
         r = d.one("SELECT * FROM jobs WHERE id=:i AND status=:s"+d.lock, i=k, s=queued)
         if not r:
             return
-        if user["role"] != "admin" or user["suspended"]:
+        if not panel.allowed(d, prefix) or (user["role"] == "customer" and not panel.allowed(d, "customers")):
+            fail(d, r, "paused")
+            return
+        # A customer can never run a waived or trial request.
+        price = 1 if wave else spec.cost()[1]
+        funded = json.loads(r["payload"])["credits"] == price and d.one(
+            "SELECT id FROM wallet_transactions WHERE owner=:o AND event=:e AND held=:h",
+            o=r["owner"], e="reserve:"+k, h=price)
+        if (not wan_access(user) or user["suspended"] or
+                (user["role"] != "admin" and (k == TRIAL or not funded))):
             fail(d, r, "access")
             return
         try:
@@ -121,19 +131,21 @@ def tick(trial=False, *, wave=False):
     if not trial and os.getenv("WAVESPEED_ENABLED" if wave else "KIE_ENABLED")!="1":return False
     queued, waiting = ("wave_queued","wave_waiting") if wave else ("kie_queued","kie_waiting")
     sending = "wave_sending" if wave else "kie_sending"
+    recovering = "wave_recover" if wave else "kie_recover"
     with transaction() as d:
         scope = "id=:trial" if trial else "id<>:trial"
-        r=d.one(f"""SELECT * FROM jobs WHERE {scope} AND status IN (:queued,:waiting,:sending) AND lease<=:n
-                   ORDER BY lease,created LIMIT 1"""+(" FOR UPDATE SKIP LOCKED" if d.lock else ""),trial=TRIAL,n=now(),queued=queued,waiting=waiting,sending=sending)
+        r=d.one(f"""SELECT * FROM jobs WHERE {scope} AND status IN (:queued,:waiting,:sending,:recovering) AND lease<=:n
+                   ORDER BY lease,created LIMIT 1"""+(" FOR UPDATE SKIP LOCKED" if d.lock else ""),trial=TRIAL,n=now(),queued=queued,waiting=waiting,sending=sending,recovering=recovering)
         if not r:return False
         if r["status"] == sending:
             recover_stale(d, r)
             return True
-        if now()-r["created"]>3600:
+        recovery = r["status"] == recovering
+        if not recovery and now()-r["created"]>3600:
             fail(d, r, "timeout")
             return True
         d.run("UPDATE jobs SET lease=:l WHERE id=:i",l=now()+120,i=r["id"])
-        inv=d.one("SELECT external_id FROM provider_requests WHERE id=:i",i=r["id"]) if r["status"]==waiting else None
+        inv=d.one("SELECT external_id FROM provider_requests WHERE id=:i",i=r["id"]) if r["status"]==waiting or recovery else None
     if r["status"]==queued:start(r, wave);return True
     try:
         data=(wavespeed if wave else kie).poll(inv["external_id"])
@@ -143,6 +155,9 @@ def tick(trial=False, *, wave=False):
             else:
                 p=json.loads(r["payload"]); p.pop("images",None);p.pop("credits",None)
                 kie.validate(data,kie.WanRequest.model_validate(p))
+        if recovery:
+            complete_recheck(r, data)
+            return True
         with transaction() as d:
             cur=d.one("SELECT * FROM jobs WHERE id=:i AND status=:status"+d.lock,i=r["id"],status=waiting)
             if cur:
@@ -151,14 +166,39 @@ def tick(trial=False, *, wave=False):
                     fail(d, cur, "failed", unbilled=not wave)
                 else:
                     finish(d, cur, data)
-    except Exception as e:logging.warning("Kie poll retry (%s)",type(e).__name__)
+    except Exception as e:
+        logging.warning("Wan result unavailable (%s)",type(e).__name__)
+        if recovery:
+            complete_recheck(r, None)
     return True
+
+
+def complete_recheck(row, data):
+    # The original failure released its MOLA hold. Never capture or release it twice.
+    with transaction() as d:
+        current = d.one("SELECT * FROM jobs WHERE id=:i AND status=:s"+d.lock,
+                        i=row["id"], s=row["status"])
+        if not current:
+            return
+        if not data:
+            transition(d, row["id"], "failed", 0)
+            return
+        asset = store_asset(d, row["owner"], "video", data)
+        d.run("UPDATE jobs SET result=:a WHERE id=:i", a=asset, i=row["id"])
+        transition(d, row["id"], "complete", 100)
+
+
 if __name__=="__main__":
     wave = os.getenv("WAN_PROVIDER") == "wavespeed"
     prefix = "WAVESPEED" if wave else "KIE"
     if os.getenv(prefix+"_ENABLED")!="1" or not os.getenv(prefix+"_API_KEY") or not storage.remote():
         raise SystemExit("Wan disabled or missing provider/R2 configuration")
+    thread = None
+    name = "wave" if wave else "kie"
+    if os.getenv("MOLA_PROVIDER_DIR"):
+        panel.path(name, "json").unlink(missing_ok=True)
     while True:
+        thread = panel.heartbeat(name, thread)
         try:
             if not tick(wave=wave):time.sleep(3)
         except Exception as e:logging.error("Wan worker (%s)",type(e).__name__);time.sleep(15)

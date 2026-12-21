@@ -1,13 +1,14 @@
 "use client"
 import StoryboardPreview from "./StoryboardPreview"
 import "./studio.css"
+import ProviderPanel from "./ProviderPanel"
 import Wan from "./Wan"
 import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useRef,useId,useState,FormEvent} from "react"
 
-type User = {wavespeed_enabled?:boolean,admin_free?:boolean,kie_enabled?:boolean,ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
-type Item = {id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
+type User = {created:number,wavespeed_enabled?:boolean,admin_free?:boolean,kie_enabled?:boolean,ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
+type Item = {job_status?:string,id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
   amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
@@ -24,9 +25,11 @@ async function api(path:string, data?:object, initial=false, method?:"GET"|"POST
   if (!res.ok && ["register","login","me","studio","admin"].includes(path))
     throw Error(await registrationError(res,path))
   if (!res.ok) {
-    if(path==="admin/wan"&&res.status===409)throw Error("Check your balance, existing jobs and pending invoices before retrying.")
+    if((path==="admin/wan"||path==="wan")&&res.status===409)throw Error("Check your balance, existing jobs and pending invoices before retrying.")
+    if(path.startsWith("admin/providers/recover/"))throw Error("Result check unavailable. Refresh invoices and check worker status.")
     if(path.startsWith("admin/reconcile/")&&res.status===409)throw Error("This job is active or already settled. Refresh the dashboard.")
-    if(path==="admin/wan"&&res.status===503)throw Error("Provider unavailable. Check the selected worker.")
+    if((path==="admin/wan"||path==="wan")&&res.status===503)throw Error("Provider unavailable. Check the selected worker.")
+    if(path.startsWith("projects/")&&res.status===409)throw Error("Finish active jobs and resolve pending invoices before deleting this session.")
     if (path.startsWith("assets/") && res.status===409)
       throw Error("This media is still used by a payment or an active export.")
     throw Error(({401:"Please sign in again.",409:"Check your credits or duplicate submission.",
@@ -117,6 +120,7 @@ function Glyph({name}:{name:string}){
     history:"M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l3 2",
     settings:"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.8 1.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5v.2h-2.6v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1-1.8-1.8.1-.1A1.7 1.7 0 0 0 8 15a1.7 1.7 0 0 0-1.5-1H6.3v-2.6h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.8-1.8.1.1a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.5v-.2H15v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1 1.8 1.8-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.2v2.6h-.2a1.7 1.7 0 0 0-1.5 1z",
     review:"M8 4h8 M8 8h8 M8 12h5 M5 3h14v18H5z",
+    profile:"M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a8 6 0 0 1 16 0v2",
     admin:"M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11z M9 12l2 2 4-4",
     logout:"M10 17l5-5-5-5 M15 12H3 M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7",
     upload:"M12 16V4 M7 9l5-5 5 5 M4 16v4h16v-4",
@@ -131,6 +135,40 @@ function Glyph({name}:{name:string}){
     chevron:"M6 9l6 6 6-6"
   }
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]||paths.spark}/></svg>
+}
+
+function CreatorDirectory(){
+  const [query,setQuery]=useState("")
+  const [owner,setOwner]=useState<Item>()
+  const [offset,setOffset]=useState(0)
+  const [result,setResult]=useState<{rows:Item[],more:boolean}>()
+  const [error,setError]=useState(false)
+  const path="admin/profiles"+(owner?"/"+owner.id+"?":"?q="+encodeURIComponent(query)+"&")+"offset="+offset
+  useEffect(()=>{
+    let active=true
+    setResult(undefined);setError(false)
+    const timer=setTimeout(()=>api(path).then(r=>{if(active)setResult(r)}).catch(()=>{if(active)setError(true)}),150)
+    return ()=>{active=false;clearTimeout(timer)}
+  },[path])
+  const step=owner?12:20
+  return <section className="content-card directory">
+    <div className="studio-tools"><h2>{owner?owner.email:"Creator profiles"}</h2>
+      {owner?<button className="text-action" onClick={()=>{setOwner(undefined);setOffset(0)}}>All profiles</button>:
+      <input type="search" aria-label="Search creator profiles" maxLength={120} placeholder="Search by email" value={query} onChange={e=>{setOffset(0);setQuery(e.target.value)}}/>}
+    </div>
+    {error?<p role="alert">Could not load profiles. Reopen Admin to try again.</p>:!result?<p>Loading…</p>:
+      !result.rows.length?<p>{owner?"No available creations.":"No matching creators."}</p>:
+      owner?<div className="library-grid">{result.rows.map(v=><article className="media-card" key={v.id}>
+        <video controls playsInline preload="none" aria-label={"Creation "+v.id.slice(0,8)} src={"/api/admin/profiles/"+owner.id+"/videos/"+v.id}/>
+        <p>{new Date(v.created*1000).toLocaleString()}</p>
+      </article>)}</div>:result.rows.map(u=><button className="creator-link" key={u.id} onClick={()=>{setOffset(0);setOwner(u)}}>
+        <span><b>{u.email}</b><small>{u.role} · {u.suspended?"Suspended":"Active"}</small></span><span>View profile →</span>
+      </button>)}
+    <div className="studio-tools">
+      {offset>0&&<button className="text-action" onClick={()=>setOffset(offset-step)}>Previous</button>}
+      {result?.more&&<button className="text-action" onClick={()=>setOffset(offset+step)}>Next</button>}
+    </div>
+  </section>
 }
 
 export default function Home(){
@@ -230,6 +268,20 @@ export default function Home(){
     } catch(e){setNote(String(e))}
     finally{setBusy(false)}
   }
+  const currentProject=rows("projects").find(p=>p.id===projectId)||rows("projects")[0]
+  async function deleteSession(id:string){
+    const project=rows("projects").find(p=>p.id===id)
+    if(!project||busy||!confirm("Delete session “"+project.name+"”? This removes the project from Studio and AI Video. Saved media and job history will stay in your account."))return false
+    setBusy(true)
+    try{
+      await api("projects/"+id,undefined,false,"DELETE")
+      if(currentProject?.id===id){setScenes([]);setProjectId("");setUploadNote("");setKey(crypto.randomUUID())}
+      setLists(prev=>({...prev,projects:prev.projects.filter(p=>p.id!==id)}))
+      setNote("Session deleted. Your saved media is in Profile.")
+      return true
+    }catch(e){setNote(e instanceof Error?e.message:"Could not delete session.");return false}
+    finally{setBusy(false)}
+  }
   async function addPhoto(file?:File){
     if(!file||busy||scenes.length>=(ai?1:18))return
     if(!["image/jpeg","image/png"].includes(file.type)||file.size>5_000_000){
@@ -244,7 +296,7 @@ export default function Home(){
       const saved=await api("assets",fd)
       setScenes(prev=>[...prev,{id:saved.id,seconds:4,caption:""}])
       setUploadNote("")
-      await refresh().catch(()=>setUploadNote("Photo added. The Library will refresh shortly."))
+      await refresh().catch(()=>setUploadNote("Photo added. Your profile will refresh shortly."))
     }catch(e){setUploadNote(e instanceof Error?e.message:"Upload failed. Please try again.")}
     finally{setBusy(false)}
   }
@@ -296,6 +348,7 @@ export default function Home(){
     <h1>Your next film<br/>starts here.</h1><p>MOLA Creative Studio</p>
     <form key={reset?"reset":register?"register":"login"} onSubmit={submit(reset?"reset":register?"register":"login")}>
       <h2>{reset?"Reset password":register?"Create your account":"Welcome back"}</h2>
+      {register&&<p>Your creator profile will use the part of your email before @ as its display name.</p>}
       <label>Email<input type="email" name="email" autoComplete="username" required/></label>
       {reset&&<label>Single-use recovery code<input name="code" type="password" required autoComplete="off"/></label>}
       <PasswordField label={reset?"New password · 12+ characters":"Password · 12+ characters"}
@@ -304,13 +357,13 @@ export default function Home(){
       {!reset&&<button type="button" className="light" onClick={()=>setRegister(!register)}>{register?"Use existing account":"Register"}</button>}
       {!register&&<button type="button" className="light" onClick={()=>setReset(!reset)}>{reset?"Back to login":"Forgot password?"}</button>}
     </form>{status}</main>
-  const pages=["Studio",...(user.role==="admin"?["AI Video"]:[]),"Characters","Library","Wallet","History","Settings",...(user.role==="admin"?["Review","Admin"]:[])]
-  const navIcon:Record<string,string>={"AI Video":"spark",Studio:"studio",Characters:"characters",Library:"library",Wallet:"wallet",History:"history",Settings:"settings",Review:"review",Admin:"admin"}
+  const pages=["Studio","AI Video","Characters","Profile","Wallet","History","Settings",...(user.role==="admin"?["Review","Admin"]:[])]
+  const navIcon:Record<string,string>={"AI Video":"spark",Studio:"studio",Characters:"characters",Profile:"profile",Wallet:"wallet",History:"history",Settings:"settings",Review:"review",Admin:"admin"}
   const subtitles:Record<string,string>={
     "AI Video":"Generate a clip from an image or a text prompt.",
     Studio:"Arrange photos, preview your scenes and export a film.",
     Characters:"Keep your recurring characters and visual notes in one place.",
-    Library:"Your uploaded images, exported videos and audio.",
+    Profile:"Your creations and saved media.",
     Wallet:"Your credits and account transactions.",
     History:"Your previous video exports.",
     Settings:"Manage your account security.",
@@ -327,7 +380,7 @@ export default function Home(){
       </a>
       <div className="workspace-label">WORKSPACE</div>
       <nav className="nav-group" aria-label="Workspace">
-        {pages.filter(p=>["AI Video","Studio","Characters","Library"].includes(p)).map(p=>
+        {pages.filter(p=>["AI Video","Studio","Characters","Profile"].includes(p)).map(p=>
           <button key={p} className="nav-link" aria-current={page===p?"page":undefined}
             onClick={()=>{setPage(p);setNote("")}}>
             <Glyph name={navIcon[p]}/><span>{p}</span>
@@ -379,22 +432,25 @@ export default function Home(){
       <section className="content-area">
         {note&&status}
         <fieldset disabled={busy} className="content-fieldset">
-          {user.role==="admin"&&<div hidden={page!=="AI Video"}>
-            <Wan visible={page==="AI Video"} kie={!!user.kie_enabled} wave={!!user.wavespeed_enabled}
+          <div hidden={page!=="AI Video"}>
+            <Wan admin={user.role==="admin"} deleteSession={deleteSession} visible={page==="AI Video"} kie={!!user.kie_enabled} wave={!!user.wavespeed_enabled}
               projects={rows("projects")} images={images} jobs={rows("jobs")}
               available={available} free={!!user.admin_free}
-              library={()=>setPage("Library")}
+              library={()=>setPage("Profile")}
               request={async(path,data)=>{
                 setNote("")
                 const saved=await api(path,data)
                 await refresh().catch(()=>setNote("Saved. Refresh to see the latest status."))
                 return saved.id
               }}/>
-          </div>}
+          </div>
           {page==="Studio"&&<div className="film-studio" data-workspace="studio-pro">
             <section className="content-card project-bar">
+              <div className="studio-tools"><b>Project session</b>
+                {currentProject&&<button type="button" className="delete-asset" onClick={()=>void deleteSession(currentProject.id)}>Delete session</button>}
+              </div>
               <label>Project<select aria-label="Project" name="project" form="storyboard-export" required
-                value={rows("projects").some(p=>p.id===projectId)?projectId:rows("projects")[0]?.id||""}
+                value={currentProject?.id||""}
                 onChange={e=>setProjectId(e.target.value)}>
                     {rows("projects").length===0?<option value="">Create a project first</option>:rows("projects").map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
                   </select></label>
@@ -418,11 +474,11 @@ export default function Home(){
                     void addPhoto(e.dataTransfer.files[0])
                   }}>
                   <div className="studio-line">
-                    <h2>Scene images</h2>
+                    <h2>Photos</h2>
                     <span className="count-pill">{scenes.length} / {ai?1:18} scenes</span>
-                    <button className="text-action" type="button" onClick={()=>setPage("Library")}>Open Library <Glyph name="arrow"/></button>
+                    <button className="text-action" type="button" onClick={()=>photoInput.current?.click()} disabled={scenes.length>=(ai?1:18)}><Glyph name="upload"/> Add photo</button>
                   </div>
-                  <div className="image-picker" role="group" aria-label="Choose scene images from Library">
+                  <div className="image-picker" role="group" aria-label="Choose scene images from Profile">
                   <button className={"import-scene"+(!images.length?" first-photo":"")} type="button"
                     disabled={scenes.length>=(ai?1:18)} onClick={()=>photoInput.current?.click()}>
                     <Glyph name="upload"/><b>Upload photo</b><small>{images.length?"JPG or PNG":"or drop one here · JPG or PNG up to 5 MB"}</small>
@@ -494,14 +550,22 @@ export default function Home(){
                   <progress aria-label="Video export progress" max={100} value={percent}/>
                 </div>
                 {currentExport?.status==="complete"&&currentExport.result&&<a className="studio-download" href={"/api/assets/"+currentExport.result}><Glyph name="download"/> Download MP4</a>}
-                <p className="fine-print export-notice">{ai?"AI generation uses fal. Check Invoice review before repeating a failed job.":"Your video uses gentle zoom and fade motion."} You can preview and download completed exports in your Library. Photos and videos are automatically removed after 30 days.</p>
+                <p className="fine-print export-notice">{ai?"AI generation uses fal. Check Invoice review before repeating a failed job.":"Your video uses gentle zoom and fade motion."} You can preview and download completed exports in your Profile. Photos and videos are automatically removed after 30 days.</p>
               </aside>
             </form>
           </div>}
 
-          {page==="Library"&&<div className="page-stack media-library-layout">
+          {page==="Profile"&&<div className="page-stack media-library-layout">
+            <header className="creator-hero">
+              <span className="creator-avatar">{user.email[0].toUpperCase()}</span>
+              <div><span className="eyebrow">CREATOR PROFILE</span>
+                <h2>{user.email.split("@")[0]}</h2><p>{user.email} · Joined {new Date(user.created*1000).toLocaleDateString()}</p>
+                <small>Only you and administrators can view your creations.</small>
+              </div>
+              <button className="primary-button" onClick={()=>setPage("AI Video")}>Create video <Glyph name="arrow"/></button>
+            </header>
             <header className="media-page-heading">
-              <div><span className="eyebrow">YOUR WORKSPACE</span><h1>Media Studio</h1><p>Your finished videos and source files, organized in one place.</p></div>
+              <div><span className="eyebrow">YOUR PORTFOLIO</span><h1>My creations</h1><p>Your finished videos and source files, organized in one place.</p></div>
               <span className="count-pill">{rows("assets").length} {rows("assets").length===1?"item":"items"}</span>
             </header>
             <section className="content-card media-library-panel output-panel">
@@ -608,6 +672,8 @@ export default function Home(){
             <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh</button></div>}
 
           {page==="Admin"&&user.role==="admin"&&<div className="page-stack">
+            <ProviderPanel request={api}/>
+            <CreatorDirectory/>
             <section className="content-card"><h2>Manual transactions</h2><p>Verify the transaction yourself. Use fictional payments during testing.</p>
               <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh dashboard</button>
               <label>Find a customer by email or MOLA ID<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search customer…"/></label>
@@ -619,7 +685,13 @@ export default function Home(){
             <section className="content-card"><h2>Recent transactions</h2>{rows("manualLog").map(r=><article key={r.id}>{new Date(r.created*1000).toLocaleString()} · {r.email} · {r.reference} · {r.amount_mmk} MMK · {r.delta} credits</article>)}</section>
             <section className="content-card"><h2>Accounts</h2>{rows("users").map(u=><article key={u.id}>{u.email} · {u.role}{u.role==="customer"&&<button onClick={()=>{if(confirm((u.suspended?"Restore ":"Suspend ")+u.email+"?"))void act("admin/suspend/"+u.id+"?block="+!u.suspended)}}>{u.suspended?"Restore":"Suspend"}</button>}</article>)}</section>
             <section className="content-card"><h2>Provider budget</h2>{!rows("budgets").length&&<p>No recorded requests.</p>}{rows("budgets").map(b=><article key={b.month}>{b.month} · spent ${(b.spent/100).toFixed(2)} · held ${(b.reserved/100).toFixed(2)} · {b.spent+b.reserved>=2000?"Blocked":b.spent+b.reserved>=1800?"Hold":b.spent+b.reserved>=1500?"Warning":b.spent+b.reserved>=1000?"Review":"Within budget"}</article>)}</section>
-            <section className="content-card"><h2>Invoice review</h2><p>Match the request to the provider’s task history. Enter zero only for a verified no-charge result. An unknown task ID does not confirm a refund.</p>{!rows("unsettled").length&&<p>No outstanding reservations.</p>}{rows("unsettled").map(r=><form key={r.id} onSubmit={e=>{e.preventDefault();const cents=Number(new FormData(e.currentTarget).get("cents"));if(confirm("Verified the final invoice for "+r.id+" at "+cents+" cents? This permanently closes the hold."))void act("admin/reconcile/"+r.id,{cents,confirmed:true})}}><p>{r.month} · {r.status} · {r.estimate} cents held</p><p>Request {r.id} · Provider ID {r.external_id||"unknown"}</p><label>Confirmed cost in US cents<input name="cents" type="number" min={0} max={1000000} step={1} required/></label><button className="primary-button">Record final amount</button></form>)}</section>
+            <section className="content-card"><h2>Invoice review</h2><p>Match the request to the provider’s task history. Enter zero only for a verified no-charge result. An unknown task ID does not confirm a refund.</p>{!rows("unsettled").length&&<p>No outstanding reservations.</p>}{rows("unsettled").map(r=><form key={r.id} onSubmit={e=>{e.preventDefault();const cents=Number(new FormData(e.currentTarget).get("cents"));if(confirm("Verified the final invoice for "+r.id+" at "+cents+" cents? This permanently closes the hold."))void act("admin/reconcile/"+r.id,{cents,confirmed:true})}}><p>{r.month} · {r.status} · {r.estimate} cents held</p><p>Request {r.id} · Provider ID {r.external_id||"unknown"}</p>
+              {r.status==="submitted"&&r.external_id&&r.job_status==="failed"&&<button type="button" className="subtle-button" onClick={()=>{
+                if(confirm("Check the existing task once? A recovered video goes to the original owner. No new generation or wallet charge."))void act("admin/providers/recover/"+r.id)
+              }}>Recover existing video</button>}
+              {r.job_status?.endsWith("_recover")&&<p>Checking the existing result. Refresh dashboard for updates.</p>}
+              {!r.external_id&&<p>Missing task ID. Verify provider history before settling or retrying.</p>}
+              <label>Confirmed cost in US cents<input name="cents" type="number" min={0} max={1000000} step={1} required/></label><button className="primary-button">Record final amount</button></form>)}</section>
             <section className="content-card"><h2>Recent jobs</h2>{!rows("queue").length&&<p>No jobs.</p>}{rows("queue").map(j=><article key={j.id}>{j.id.slice(0,8)} · {j.status}</article>)}</section>
             <section className="content-card"><h2>Audit trail</h2>{!rows("audit").length&&<p>No events.</p>}{rows("audit").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.action} · {a.actor.slice(0,8)} → {a.target.slice(0,8)}</article>)}</section>
           </div>}

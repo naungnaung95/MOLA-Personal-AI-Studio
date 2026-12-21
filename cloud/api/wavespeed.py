@@ -24,7 +24,7 @@ class WaveRequest(BaseModel):
     key: UUID
     project: UUID
     image: UUID
-    prompt: str = Field(min_length=2, max_length=1500)
+    prompt: str = Field(min_length=2, max_length=3000)
 
     def task(self, url):
         if not url or not url.startswith("https://"):

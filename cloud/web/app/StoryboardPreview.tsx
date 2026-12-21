@@ -54,7 +54,7 @@ export default function StoryboardPreview({scenes,ai,ratio,onUpload}:{scenes:Sce
         {scene.caption&&<span className="monitor-caption">{scene.caption}</span>}
       </div>:<>
         <Lake/>
-        <div className="monitor-hint"><b>Start with a photo</b><span>Choose a Library image below or add a new one.</span>
+        <div className="monitor-hint"><b>Start with a photo</b><span>Upload a photo or choose a saved image below.</span>
           <button type="button" className="start-photo" onClick={onUpload}>+ Add first photo</button></div>
       </>}
     </div>

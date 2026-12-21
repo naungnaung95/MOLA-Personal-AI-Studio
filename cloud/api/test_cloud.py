@@ -811,3 +811,140 @@ class Suite(unittest.TestCase):
             self.assertTrue(tick(wave=True))
             self.assertFalse(tick(wave=True))
             self.assertEqual(submit.call_count, 2)
+
+    def test_creator_privacy_and_sessions(self):
+        from main import store_asset
+        other = self.account("viewer")
+        owner = self.a.get("/api/me").json()["id"]
+        path = "/api/admin/profiles"
+        gallery = path + "/" + owner
+        with transaction() as d:
+            video = store_asset(d, owner, "video", b"movie")
+            image = store_asset(d, owner, "image", b"private")
+        self.assertEqual(other.get(path).status_code, 403)
+        self.assertEqual(other.get(gallery).status_code, 403)
+        self.assertEqual(other.get(gallery+"/videos/"+video).status_code, 403)
+        project = self.a.post("/api/projects", json={"name":"Session"}).json()["id"]
+        url = "/api/projects/"+project
+        self.assertEqual(other.delete(url).status_code, 404)
+        self.assertTrue(self.a.delete(url).is_success)
+        self.assertFalse(self.a.get("/api/studio").json()["projects"])
+        self.assertEqual(self.a.delete(url).status_code, 404)
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin' WHERE email='viewer@example.org'")
+        self.assertEqual(len(other.get(path).json()["rows"]), 2)
+        self.assertEqual(other.get(path+"?q=a%40").json()["rows"][0]["id"], owner)
+        self.assertEqual([v["id"] for v in other.get(gallery).json()["rows"]], [video])
+        self.assertEqual(other.get(gallery+"/videos/"+image).status_code, 404)
+        self.assertEqual(other.get(gallery+"/videos/"+video).content, b"movie")
+        self.assertTrue(self.a.delete("/api/assets/"+video).is_success)
+        self.assertFalse(other.get(gallery).json()["rows"])
+
+    def test_customer_wan_credits(self):
+        from db import uid
+        from unittest.mock import patch
+        from kie_worker import tick
+        owner = self.a.get("/api/me").json()["id"]
+        project = self.a.post("/api/projects", json={"name":"Test"}).json()["id"]
+        data = dict(project=project, key=uid(), prompt="x"*3000, audio=True)
+        with (patch.dict(os.environ, KIE_ENABLED="1", MOLA_ADMIN_FREE="1", MOLA_CUSTOMER_WAN="0"),
+              patch("storage.remote", return_value="bucket")):
+            self.assertEqual(self.a.post("/api/wan", json=data).status_code, 403)
+            os.environ["MOLA_CUSTOMER_WAN"] = "1"
+            self.assertTrue(self.a.get("/api/me").json()["kie_enabled"])
+            self.assertEqual(self.a.post("/api/admin/wan", json=data).status_code, 403)
+            self.assertEqual(self.a.post("/api/wan", json=data).status_code, 409)
+            with transaction() as d:
+                d.run("UPDATE wallets SET balance=7 WHERE owner=:o", o=owner)
+            job = self.a.post("/api/wan", json=data).json()["id"]
+            self.assertEqual(self.a.post("/api/wan", json=data).json()["id"], job)
+            self.assertEqual(self.a.get("/api/me").json()["reserved"], 7)
+            self.assertEqual(self.a.delete("/api/projects/"+project).status_code, 409)
+            with patch("kie.balance", return_value=90), patch("kie.submit", return_value="fake") as send:
+                self.assertTrue(tick())
+                send.assert_called_once()
+
+    def test_provider_panel(self):
+        from unittest.mock import patch
+        import provider_panel as panel
+        from wan_errors import ProviderError
+        from db import uid, now
+        import providers
+        route = "/api/admin/providers"
+        for path in ("check", "recover/"+uid()):
+            self.assertEqual(self.a.post(route+"/"+path).status_code, 403)
+        self.assertEqual(self.a.get(route).status_code, 403)
+        pause = {"confirmed":True, "paused":True, "version":None}
+        switch = route+"/switch/kie"
+        self.assertEqual(self.a.post(switch, json=pause).status_code, 403)
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin'")
+        project = self.a.post("/api/projects", json={"name":"Studio"}).json()["id"]
+        with (patch.dict(os.environ, MOLA_PROVIDER_DIR=self.temp.name, KIE_ENABLED="1"),
+              patch("storage.remote", return_value="bucket"),
+              patch("kie.balance", return_value=40), patch("wavespeed.balance", return_value=0.05),
+              patch("kie.submit") as submit, patch("wavespeed.submit") as wave):
+            for key in ("kie","wave"):
+                panel.heartbeat(key, None)
+            self.assertEqual(self.a.post(route+"/check").json()["requested"], ["kie","wave"])
+            for key in ("kie","wave"):
+                panel.heartbeat(key, None).join()
+            info = self.a.get(route).json()
+            self.assertEqual([card["clips"] for card in info["cards"][:2]], [1,1])
+            with patch("kie.balance", side_effect=ProviderError(401)):
+                panel.publish("kie")
+            status = self.a.get(route).json()["cards"][0]
+            self.assertEqual(status["status"], "Unauthorized")
+            self.assertNotIn("balance", status)
+            self.assertTrue(self.a.post(switch, json=pause).is_success)
+            self.assertEqual(self.a.post(switch, json=pause).status_code, 409)
+            self.assertFalse(self.a.get("/api/me").json()["kie_enabled"])
+            body = dict(project=project, key=uid(), prompt="Clouds over a lake")
+            self.assertEqual(self.a.post("/api/admin/wan", json=body).status_code, 503)
+            version = self.a.get(route).json()["cards"][0]["version"]
+            with patch("main.now", return_value=now()+2):
+                self.assertTrue(self.a.post(switch, json=dict(pause, paused=False, version=version)).is_success)
+            self.assertTrue(self.a.get("/api/me").json()["kie_enabled"])
+            submit.assert_not_called()
+            wave.assert_not_called()
+            key = uid()
+            providers.reserve(key, 20)
+            self.assertEqual(self.a.get(route).json()["held"], 20)
+            providers.reconcile(key, 16)
+            totals = self.a.get(route).json()
+            self.assertEqual((totals["today"],totals["monthly"],totals["held"]), (16,16,0))
+
+    def test_recheck_without_rebilling(self):
+        from unittest.mock import patch
+        from db import uid
+        from kie_worker import tick
+        import provider_panel as panel
+        owner = self.a.get("/api/me").json()["id"]
+        with transaction() as d:
+            d.run("UPDATE wallets SET balance=10 WHERE owner=:o", o=owner)
+        project = self.a.post("/api/projects", json={"name":"Video"}).json()["id"]
+        with (patch.dict(os.environ, MOLA_PROVIDER_DIR=self.temp.name, KIE_ENABLED="1", MOLA_CUSTOMER_WAN="1"),
+              patch("storage.remote", return_value="bucket"), patch("storage.put"),
+              patch("kie.balance", return_value=80), patch("kie.submit", return_value="known") as submit,
+              patch("kie.poll", return_value=b"film") as poll, patch("kie.validate")):
+            body = dict(project=project, key=uid(), prompt="Morning sky")
+            job = self.a.post("/api/wan", json=body).json()["id"]
+            self.assertTrue(tick())
+            with transaction() as d:
+                d.run("UPDATE jobs SET created=0, lease=0 WHERE id=:i", i=job)
+            self.assertTrue(tick())
+            with transaction() as d:
+                d.run("UPDATE users SET role='admin'")
+            route = "/api/admin/providers/recover/"+job
+            self.assertEqual(self.a.post(route).status_code, 503)
+            panel.heartbeat("kie", None)
+            self.assertEqual(self.a.post(route).status_code, 200)
+            self.assertEqual(self.a.post(route).status_code, 409)
+            self.assertTrue(tick())
+            self.assertEqual(self.a.post(route).status_code, 409)
+            submit.assert_called_once()
+            poll.assert_called_once_with("known")
+            with transaction() as d:
+                self.assertEqual(d.one("SELECT balance,reserved FROM wallets"),dict(balance=10,reserved=0))
+                self.assertEqual(d.one("SELECT status FROM jobs")["status"], "complete")
+                self.assertEqual(len(d.rows("SELECT id FROM assets")), 1)
