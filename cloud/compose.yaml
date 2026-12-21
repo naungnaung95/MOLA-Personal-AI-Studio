@@ -11,7 +11,7 @@ x-app: &app
     R2_ENDPOINT: ${R2_ENDPOINT:-}
     AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
     AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
-  volumes: [media:/media-store,provider_state:/provider-state]
+  volumes: [media:/media-store,provider_state_v2:/provider-state]
   depends_on:
     migrate: {condition: service_completed_successfully}
   restart: unless-stopped
@@ -114,7 +114,7 @@ services:
     depends_on: [backend,frontend]
     restart: unless-stopped
 volumes:
-  provider_state: {}
+  provider_state_v2: {}
   db: {}
   media: {}
   certs: {}

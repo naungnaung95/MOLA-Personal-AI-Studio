@@ -7,11 +7,11 @@ import storage
 from db import now, transaction
 
 LIFETIME = 30 * 86400
-DUE = "kind IN ('image','video') AND created <= :cutoff"
+DUE = "kind IN ('image','video','kbzpay','wavepay') AND created <= :cutoff"
 
 
 def remaining(item):
-    if item["kind"] in ("image", "video"):
+    if item["kind"] in ("image", "video", "kbzpay", "wavepay"):
         return max(0, item["created"] + LIFETIME - now()) if item["size"] else 0
     return None
 

@@ -1,0 +1,11 @@
+.billing-check,.billing-log{min-width:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.billing-check h2{margin-top:4px}
+.billing-check p,.billing-log p,.billing-log small,.billing-issue small{font-size:13px;color:#546975}
+.billing-result,.billing-entry{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.billing-result{background:#e2f6ef;color:#095c4d;border-radius:12px;padding:14px 16px;margin-top:16px}
+.billing-result.warning{background:#fff3de;color:#84470d}
+.billing-entry,.billing-issue{border-top:1px solid var(--line);padding:14px 0;font-size:14px}
+.billing-entry small{display:block;margin-top:3px}
+.billing-entry .positive{color:#08725e}
+.billing-issue{display:grid;gap:4px;margin-top:12px;grid-template-columns:minmax(0,1fr)}
+.billing-issue code{font-size:12px;white-space:normal}

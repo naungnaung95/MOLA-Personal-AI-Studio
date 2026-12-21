@@ -1,14 +1,17 @@
 "use client"
 import StoryboardPreview from "./StoryboardPreview"
 import "./studio.css"
+import {BillingReview,CreditActivity} from "./Billing"
 import ProviderPanel from "./ProviderPanel"
+import {Topup,PaymentHistory,Review} from "./Topups"
+import Customer from "./Customer"
 import Wan from "./Wan"
 import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useRef,useId,useState,FormEvent} from "react"
 
 type User = {created:number,wavespeed_enabled?:boolean,admin_free?:boolean,kie_enabled?:boolean,ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
-type Item = {job_status?:string,id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
+type Item = {credits:number,method:string,owner:string,job_status?:string,id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
   amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
@@ -25,7 +28,16 @@ async function api(path:string, data?:object, initial=false, method?:"GET"|"POST
   if (!res.ok && ["register","login","me","studio","admin"].includes(path))
     throw Error(await registrationError(res,path))
   if (!res.ok) {
+    if(path==="topups"&&res.status===409)throw Error("Check for a duplicate reference or five requests already pending.")
+    if(path==="topups"&&res.status===422)throw Error("Check the reference and upload a valid JPG or PNG.")
+    if(path.startsWith("admin/payment/")&&res.status===422)throw Error("The verified reference or amount does not match. No credits added.")
+    if(path.startsWith("admin/payment/")&&res.status===409)throw Error("Refresh requests and check the account or previous decision.")
+    if(path==="wan"&&res.status===429){
+      const detail=await res.json().catch(()=>null)
+      throw Error(detail?.detail==="Daily Wan limit reached"?"Daily AI video limit reached. Resets at 00:00 UTC (06:30 Myanmar).":"Too many requests. Try again later.")
+    }
     if((path==="admin/wan"||path==="wan")&&res.status===409)throw Error("Check your balance, existing jobs and pending invoices before retrying.")
+    if(path.startsWith("admin/manual/")&&res.status===409)throw Error("Check the payment reference and available credits. This adjustment was not applied.")
     if(path.startsWith("admin/providers/recover/"))throw Error("Result check unavailable. Refresh invoices and check worker status.")
     if(path.startsWith("admin/reconcile/")&&res.status===409)throw Error("This job is active or already settled. Refresh the dashboard.")
     if((path==="admin/wan"||path==="wan")&&res.status===503)throw Error("Provider unavailable. Check the selected worker.")
@@ -137,7 +149,7 @@ function Glyph({name}:{name:string}){
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]||paths.spark}/></svg>
 }
 
-function CreatorDirectory(){
+function CreatorDirectory({refresh}:{refresh:()=>Promise<void>}){
   const [query,setQuery]=useState("")
   const [owner,setOwner]=useState<Item>()
   const [offset,setOffset]=useState(0)
@@ -154,8 +166,9 @@ function CreatorDirectory(){
   return <section className="content-card directory">
     <div className="studio-tools"><h2>{owner?owner.email:"Creator profiles"}</h2>
       {owner?<button className="text-action" onClick={()=>{setOwner(undefined);setOffset(0)}}>All profiles</button>:
-      <input type="search" aria-label="Search creator profiles" maxLength={120} placeholder="Search by email" value={query} onChange={e=>{setOffset(0);setQuery(e.target.value)}}/>}
+      <input type="search" aria-label="Search creator profiles" maxLength={120} placeholder="Search by email or MOLA ID" value={query} onChange={e=>{setOffset(0);setQuery(e.target.value)}}/>}
     </div>
+    {owner?.role==="customer"&&<Customer key={owner.id} owner={owner.id} request={api} refresh={refresh}/>}
     {error?<p role="alert">Could not load profiles. Reopen Admin to try again.</p>:!result?<p>Loading…</p>:
       !result.rows.length?<p>{owner?"No available creations.":"No matching creators."}</p>:
       owner?<div className="library-grid">{result.rows.map(v=><article className="media-card" key={v.id}>
@@ -174,7 +187,6 @@ function CreatorDirectory(){
 export default function Home(){
   const [user,setUser]=useState<User>()
   const [lists,setLists]=useState<Lists>({})
-  const [search,setSearch]=useState("")
   const [page,setPage]=useState("Studio")
   const photoInput=useRef<HTMLInputElement>(null)
   const [projectId,setProjectId]=useState("")
@@ -627,16 +639,17 @@ export default function Home(){
 
           {page==="Wallet"&&<div className="page-stack">
             <section className="wallet-overview">
-              <div><span className="eyebrow light-eyebrow">YOUR MOLA BALANCE</span><h2>{available} <small>credits</small></h2><p>{user.reserved} credits currently held for exports.</p></div>
+              <div><span className="eyebrow light-eyebrow">AVAILABLE MOLA CREDITS</span><h2>{available} <small>credits</small></h2><p>{user.balance} total · {user.reserved} held for pending jobs</p></div>
               <span className="wallet-art"><Glyph name="wallet"/></span>
             </section>
+            <CreditActivity items={rows("wallet_transactions")}/>
             {user.admin_free && <section className="content-card"><h2>Admin credit waiver</h2><p>Video generation and exports use 0 MOLA credits. WaveSpeed, KIE and fal still charge the connected provider accounts.</p></section>}
-            <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>KPay via Telegram · USDT is for testing only.</p></div></div>
+            <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>KBZPay and WavePay · USDT simulation only.</p></div></div>
               <p className="wallet-warning">Preview prices only. Do not send real money.</p>
               <table aria-label="MOLA credit packages" style={{width:"100%",borderCollapse:"collapse",fontVariantNumeric:"tabular-nums",fontSize:"clamp(13px, 3.5vw, 15px)"}}>
                 <thead><tr>
                   <th scope="col" style={{textAlign:"left",paddingBlock:10}}>Credits</th>
-                  <th scope="col" style={{textAlign:"right",paddingBlock:10}}>KPay · Kyats</th>
+                  <th scope="col" style={{textAlign:"right",paddingBlock:10}}>Kyats · MMK</th>
                   <th scope="col" style={{textAlign:"right",paddingBlock:10}}>Crypto · USDT</th>
                 </tr></thead>
                 <tbody>{creditPacks.map(n=><tr key={n} style={{borderTop:"1px solid #879b973d"}}>
@@ -645,15 +658,15 @@ export default function Home(){
                   <td style={{textAlign:"right",paddingBlock:12,fontWeight:700,color:"var(--accent-dark)"}}>{n/creditsPerUsdt} USDT</td>
                 </tr>)}</tbody>
               </table>
-              <p>For KPay, message @MOLA_Suppor_t with your package and MOLA ID. Support verifies payments manually.</p>
+              <p>For KBZPay help, contact @MOLA_Suppor_t on Telegram. Use sample receipts only.</p>
               <p>Your MOLA ID · <code style={{overflowWrap:"anywhere"}}>{user.id}</code></p>
               <a className="telegram" aria-label="Contact @MOLA_Suppor_t on Telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact MOLA Support on Telegram <Glyph name="arrow"/></a>
               <p className="fine-print">Never share your KPay PIN, one-time code, MOLA password or recovery code.</p>
             </section>
+            {user.role==="customer"&&<Topup request={api} refresh={refresh} packs={creditPacks}/>}
             {user.role==="admin"&&<PaymentSimulator/>}
             {rows("manual").length>0&&<section className="content-card"><h2>Manual transactions</h2>{rows("manual").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.reference} · {a.amount_mmk} MMK · {a.delta} credits</article>)}</section>}
-            {rows("payments").length>0&&<section className="content-card"><h2>Payments</h2>{rows("payments").map(a=><article key={a.id}>{a.reference} · {a.status}</article>)}</section>}
-            {rows("wallet_transactions").length>0&&<section className="content-card"><h2>Credit activity</h2>{rows("wallet_transactions").map(a=><article key={a.id}>{a.event.split(":")[0]} · change {a.delta} · held change {a.held}</article>)}</section>}
+            <PaymentHistory items={rows("payments")}/>
           </div>}
 
           {page==="Settings"&&<div className="page-stack"><section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="settings"/></span><div><h2>Account security</h2><p>Keep your recovery code up to date and stored safely.</p></div></div>
@@ -666,24 +679,13 @@ export default function Home(){
             {rows("prompts").length>0&&<section className="content-card"><h2>Saved notes</h2>{rows("prompts").map(a=><article key={a.id}>{a.body}</article>)}</section>}
           </div>}
 
-          {page==="Review"&&<div className="page-stack">{!rows("admin").length&&<div className="empty-state">No pending reviews.</div>}{rows("admin").map(a=><article key={a.id}>
-            {Date.now()>=(a.proof_created+2592000)*1000?<span>{a.reference} · Proof expired</span>:<a href={"/api/admin/proof/"+a.id}>{a.reference} · Download proof</a>}
-            {[true,false].map(ok=><button key={String(ok)} onClick={()=>confirm("Confirm decision?")&&act("admin/payment/"+a.id+"?approve="+ok)}>{ok?"Approve":"Reject"}</button>)}</article>)}
-            <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh</button></div>}
-
+          {page==="Review"&&user.role==="admin"&&<Review items={rows("admin")} request={api} refresh={refresh}/>}
           {page==="Admin"&&user.role==="admin"&&<div className="page-stack">
             <ProviderPanel request={api}/>
-            <CreatorDirectory/>
-            <section className="content-card"><h2>Manual transactions</h2><p>Verify the transaction yourself. Use fictional payments during testing.</p>
-              <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh dashboard</button>
-              <label>Find a customer by email or MOLA ID<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search customer…"/></label>
-              {search.trim()&&rows("users").filter(u=>u.role==="customer"&&!u.suspended&&[u.email,u.id].some(v=>v.toLowerCase().includes(search.trim().toLowerCase()))).map(u=>
-                <form key={u.id} onSubmit={e=>{e.preventDefault();const form=e.currentTarget,fields=new FormData(form);const delta=Number(fields.get("delta")),amount_mmk=Number(fields.get("amount_mmk")),reference=String(fields.get("reference")).trim();if(!delta){setNote("Enter a nonzero credit change.");return}if(confirm("Record "+reference+" for "+u.email+" · "+amount_mmk+" MMK · "+delta+" credits?"))void act("admin/manual/"+u.id,{delta,amount_mmk,reference,confirmed:true},form)}}>
-                  <b>{u.email}</b><p>{u.id}</p><label>Unique transaction reference<input name="reference" minLength={4} maxLength={64} required/></label><label>Amount in MMK (0 for a correction)<input name="amount_mmk" type="number" min={0} max={1000000000000} required/></label><label>Credits to add or deduct<input name="delta" type="number" min={-100000} max={100000} required/></label><button className="primary-button">Record verified transaction</button>
-                </form>)}
-            </section>
+            <BillingReview request={api}/>
+            <CreatorDirectory refresh={refresh}/>
+            <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh dashboard</button>
             <section className="content-card"><h2>Recent transactions</h2>{rows("manualLog").map(r=><article key={r.id}>{new Date(r.created*1000).toLocaleString()} · {r.email} · {r.reference} · {r.amount_mmk} MMK · {r.delta} credits</article>)}</section>
-            <section className="content-card"><h2>Accounts</h2>{rows("users").map(u=><article key={u.id}>{u.email} · {u.role}{u.role==="customer"&&<button onClick={()=>{if(confirm((u.suspended?"Restore ":"Suspend ")+u.email+"?"))void act("admin/suspend/"+u.id+"?block="+!u.suspended)}}>{u.suspended?"Restore":"Suspend"}</button>}</article>)}</section>
             <section className="content-card"><h2>Provider budget</h2>{!rows("budgets").length&&<p>No recorded requests.</p>}{rows("budgets").map(b=><article key={b.month}>{b.month} · spent ${(b.spent/100).toFixed(2)} · held ${(b.reserved/100).toFixed(2)} · {b.spent+b.reserved>=2000?"Blocked":b.spent+b.reserved>=1800?"Hold":b.spent+b.reserved>=1500?"Warning":b.spent+b.reserved>=1000?"Review":"Within budget"}</article>)}</section>
             <section className="content-card"><h2>Invoice review</h2><p>Match the request to the provider’s task history. Enter zero only for a verified no-charge result. An unknown task ID does not confirm a refund.</p>{!rows("unsettled").length&&<p>No outstanding reservations.</p>}{rows("unsettled").map(r=><form key={r.id} onSubmit={e=>{e.preventDefault();const cents=Number(new FormData(e.currentTarget).get("cents"));if(confirm("Verified the final invoice for "+r.id+" at "+cents+" cents? This permanently closes the hold."))void act("admin/reconcile/"+r.id,{cents,confirmed:true})}}><p>{r.month} · {r.status} · {r.estimate} cents held</p><p>Request {r.id} · Provider ID {r.external_id||"unknown"}</p>
               {r.status==="submitted"&&r.external_id&&r.job_status==="failed"&&<button type="button" className="subtle-button" onClick={()=>{

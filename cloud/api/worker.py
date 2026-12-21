@@ -118,12 +118,25 @@ def render(story, job=None):
         return (root/"out.mp4").read_bytes()
 
 
+def check_render_hold(db, row):
+    from billing import open_hold
+    if json.loads(row["payload"]).get("admin_free") is True:
+        return True
+    if open_hold(db, row["owner"], row["id"], 1):
+        return True
+    db.run("UPDATE jobs SET status='failed',progress=0,lease=0 WHERE id=:i", i=row["id"])
+    event(db,row["id"],"wan_error:billing")
+    return False
+
+
 def claim():
     with transaction() as db:
         row = db.one("""SELECT * FROM jobs WHERE status='queued'
             OR (status='running' AND lease<:n) ORDER BY created LIMIT 1""" +
             (" FOR UPDATE SKIP LOCKED" if db.lock else ""),n=now())
         if row:
+            if not check_render_hold(db,row):
+                return None
             row["attempts"] += 1
             db.run("UPDATE jobs SET status='running',progress=0,attempts=:a,lease=:l WHERE id=:i",
                    i=row["id"],a=row["attempts"],l=now()+1500)
@@ -140,6 +153,8 @@ def finish(row,data):
             return
         # Only the server can set this when the job is queued. Legacy jobs have a hold.
         waived = json.loads(row["payload"]).get("admin_free") is True
+        if not check_render_hold(db,row):
+            return
         result = None
         if data:
             result = store_asset(db,owner,"video",data)

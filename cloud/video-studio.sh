@@ -45,9 +45,9 @@ compose() {
   docker compose --project-directory "$PWD" -p mola-preview -f - "$@" <<'YAML'
 name: mola-preview
 volumes:
-  provider_state: {}
+  provider_state_v2: {}
 x-runtime: &runtime
-    build: ./api
+    image: mola-preview-backend:latest
     environment: &common
       MOLA_PROVIDER_DIR: /provider-state
       MOLA_CUSTOMER_WAN: "${MOLA_CUSTOMER_WAN:-0}"
@@ -61,7 +61,7 @@ x-runtime: &runtime
       MEDIA: /media-store
       MOLA_AI_VIDEO: "0"
     volumes:
-      - provider_state:/provider-state
+      - provider_state_v2:/provider-state
       - ./staging/launch.py:/app/preview_launch.py:ro
     command:
       - python
@@ -139,7 +139,7 @@ services:
     depends_on:
       backend: {condition: service_healthy}
   frontend:
-    build: ./web
+    image: mola-preview-frontend:latest
     healthcheck:
       test: ["CMD","node","-e","fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1))"]
       interval: 10s
@@ -156,6 +156,24 @@ services:
       frontend: {condition: service_healthy}
 YAML
 }
+# Build each image once. No running service is touched if either build fails.
+prepare_images() (
+  set -euo pipefail
+  options=(--load)
+  if [[ "${MOLA_FRESH_BUILD:-0}" == 1 ]]; then
+    builder="mola-repair-$-$RANDOM"
+    docker buildx create --driver docker-container --name "$builder" >/dev/null
+    trap 'docker buildx rm "$builder" >/dev/null || true' EXIT
+    options+=(--builder "$builder" --pull --no-cache)
+  fi
+  docker buildx build "${options[@]}" -t mola-preview-backend:latest ./api
+  docker buildx build "${options[@]}" -t mola-preview-frontend:latest ./web
+  docker run --pull=never --rm --network none mola-preview-backend:latest python -c \
+    'import billing, os, provider_panel; assert os.access("/provider-state", os.W_OK)'
+  docker run --pull=never --rm --network none mola-preview-frontend:latest node -e \
+    'require("fs").accessSync(".next/BUILD_ID")'
+  docker image inspect caddy:2-alpine >/dev/null 2>&1 || docker pull caddy:2-alpine
+)
 case "$mode" in
 start|live)
   profiles=()
@@ -167,10 +185,13 @@ start|live)
     if [[ "$PREVIEW_WAVE" == 1 ]]; then profiles+=(--profile wavespeed); fi
   fi
   compose config --quiet
+  prepare_images
+  # Discard only stopped preview gateways whose Docker writable layer may be lost.
+  compose rm -f gateway
   compose --profile "*" stop -t 120 kie_worker wavespeed_worker
   # Keep disabled workers out of the resulting preview, including their keys.
   compose --profile "*" rm -f kie_worker wavespeed_worker
-  compose "${profiles[@]}" up --build -d --wait --wait-timeout 180 || {
+  compose "${profiles[@]}" up --no-build --pull never -d --wait --wait-timeout 180 || {
     compose ps -a
     compose logs --tail 12 backend
     exit 1
@@ -187,7 +208,28 @@ creator)
     exit 1
   fi
   compose config --quiet
-  compose up --build -d --wait --wait-timeout 180 backend frontend gateway render_worker
+  prepare_images
+  # Discard only stopped preview gateways whose Docker writable layer may be lost.
+  compose rm -f gateway
+  compose up --no-build --pull never -d --wait --wait-timeout 180 backend frontend gateway render_worker
+  verify_creator
+  ;;
+gateway)
+  # A Codespace restart can leave Caddy with an unusable writable layer.
+  # Do not start, stop or reconfigure any application or provider service.
+  export COMPOSE_REMOVE_ORPHANS=false
+  for service in backend frontend; do
+    name="mola-preview-$service-1"
+    if [[ $(docker inspect --format '{{.State.Health.Status}}' "$name") != healthy ]]; then
+      echo "$name is not healthy. Check its status before repairing the gateway." >&2
+      exit 1
+    fi
+  done
+  [[ -f Caddyfile ]] || { echo "Missing cloud/Caddyfile"; exit 1; }
+  compose config --quiet
+  docker image inspect caddy:2-alpine >/dev/null 2>&1 || docker pull caddy:2-alpine
+  compose rm -f gateway
+  compose up -d --no-deps --no-build --pull never gateway
   verify_creator
   ;;
 verify)
@@ -221,6 +263,6 @@ print("Admin verified. Sign in again.")
   ;;
 status) compose --profile "*" ps -a ;;
 stop) compose --profile "*" down -t 120 ;;
-*) echo 'Usage: bash video-studio.sh [verify|creator|start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
+*) echo 'Usage: bash video-studio.sh [gateway|verify|creator|start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
 esac
 

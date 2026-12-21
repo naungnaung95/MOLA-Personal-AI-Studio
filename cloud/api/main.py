@@ -1,10 +1,11 @@
+import billing
 import provider_panel as panel
 import storage
 import wan_errors
 import retention
 from kie import WanRequest
 from wavespeed import WaveRequest
-from fastapi import UploadFile
+from fastapi import Form, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from uuid import UUID
 from typing import Literal
@@ -289,6 +290,7 @@ def owned(db, table, key, owner):
         require(not db.one("""SELECT id FROM audit_logs WHERE actor=:o
                 AND action='delete session' AND target=:i""", o=owner, i=str(key)), 404)
     if table == "assets":
+        require(item["kind"] not in ("kbzpay","wavepay"), 404)
         require(retention.remaining(item) != 0, 410)
     return item
 
@@ -302,10 +304,22 @@ def audit(db,user,action,target):
 def studio(user=USER,db=DB):
     result = {table:db.rows(f"SELECT * FROM {table} WHERE owner=:o ORDER BY created DESC LIMIT 100",
                             o=user["id"]) for table in
-              ("characters","prompts","jobs","payments","wallet_transactions")}
+              ("characters","prompts","jobs","wallet_transactions")}
+    result["payments"] = db.rows("""SELECT p.*,a.kind AS method FROM payments p
+        JOIN assets a ON a.id=p.proof WHERE p.owner=:o ORDER BY p.created DESC,p.id LIMIT 100""", o=user["id"])
     result["projects"] = db.rows("""SELECT * FROM projects p WHERE owner=:o AND NOT EXISTS
         (SELECT 1 FROM audit_logs a WHERE a.actor=p.owner AND a.target=p.id AND a.action='delete session')
         ORDER BY created DESC, id LIMIT 100""", o=user["id"])
+    # Show a release only when a ledger entry exists, including older jobs
+    # whose reserve may be outside the last hundred wallet events.
+    released = {r["id"] for r in db.rows("""SELECT j.id FROM jobs j JOIN wallet_transactions t
+        ON t.owner=j.owner AND t.event='release:' || CAST(j.id AS TEXT)
+        WHERE j.owner=:o AND j.status='failed' ORDER BY j.created DESC LIMIT 100""", o=user["id"])}
+    for job in result["jobs"]:
+        if job["status"] == "failed":
+            job["released"] = job["id"] in released
+    result["wallet_transactions"].sort(
+        key=lambda tx: (tx["created"], not tx["event"].startswith("reserve:")), reverse=True)
     if user["role"] == "admin":
         errors = db.rows("""SELECT e.job,e.status,r.status AS invoice FROM job_events e
             JOIN jobs j ON j.id=e.job LEFT JOIN provider_requests r ON r.id=j.id
@@ -318,7 +332,7 @@ def studio(user=USER,db=DB):
                 job["failure"] = wan_errors.message(detail["status"].removeprefix(wan_errors.PREFIX))
                 job["review"] = detail["invoice"] in ("uncertain", "submitted")
     cutoff = now() - retention.LIFETIME
-    result["assets"] = db.rows(f"""SELECT * FROM assets WHERE owner=:o AND size>0
+    result["assets"] = db.rows(f"""SELECT * FROM assets WHERE owner=:o AND size>0 AND kind NOT IN ('kbzpay','wavepay')
         AND NOT ({retention.DUE}) ORDER BY created DESC LIMIT 100""", o=user["id"], cutoff=cutoff)
     expired = {a["id"] for a in db.rows(
         f"SELECT id FROM assets WHERE owner=:o AND ({retention.DUE} OR size=0)",
@@ -361,7 +375,7 @@ def delete_session(key: UUID, user=USER, db=DB):
 def creator_profiles(offset: int = 0, q: str = "", user=ADMIN, db=DB):
     require(offset >= 0 and len(q) <= 120, 422)
     rows = db.rows("""SELECT id,email,role,created,suspended FROM users
-        WHERE lower(email) LIKE :q ORDER BY created DESC,id LIMIT 21 OFFSET :offset""",
+        WHERE lower(email) LIKE :q OR lower(CAST(id AS TEXT)) LIKE :q ORDER BY created DESC,id LIMIT 21 OFFSET :offset""",
         q="%" + q.lower() + "%", offset=offset)
     return {"rows": rows[:20], "more": len(rows) > 20}
 
@@ -441,7 +455,7 @@ def download(item, inline=False):
     if inline:
         require(media_type is not None, 404)
         return FileResponse(storage.path(key), media_type=media_type)
-    return FileResponse(storage.path(key),filename=key+{"video":".mp4","audio":".wav","image":".jpg"}[item["kind"]])
+    return FileResponse(storage.path(key),filename=key+{"video":".mp4","audio":".wav","image":".jpg","kbzpay":".jpg","wavepay":".jpg"}[item["kind"]])
 
 
 @app.get("/api/assets/{key}")
@@ -480,11 +494,128 @@ def delete_asset(key: UUID,user=USER,db=DB):
 
 
 def credit(db,owner,event,delta,held):
-    require(db.run("""UPDATE wallets SET balance=balance+:d,reserved=reserved+:h
-        WHERE owner=:o AND balance+:d>=reserved+:h AND reserved+:h>=0""",
-        o=owner,d=delta,h=held).rowcount)
-    db.run("INSERT INTO wallet_transactions VALUES(:i,:o,:e,:d,:h,:n)",
-           i=uid(),o=owner,e=event,d=delta,h=held,n=now())
+    # Serializing on the wallet makes capture/release mutually exclusive even
+    # when two worker attempts are finishing different jobs for the same owner.
+    wallet = db.one("SELECT balance,reserved FROM wallets WHERE owner=:o"+db.lock, o=owner)
+    require(wallet and type(delta) is int and type(held) is int)
+    kind, _, key = event.partition(":")
+    if kind in ("capture", "release"):
+        require(key and billing.open_hold(db, owner, key, -held))
+        require(delta == (held if kind == "capture" else 0))
+    elif kind == "reserve":
+        require(key and delta == 0 and held > 0)
+    else:
+        require(held >= 0)
+    balance = wallet["balance"] + delta
+    reserved = wallet["reserved"] + held
+    require(0 <= reserved <= balance <= 2_147_483_647)
+    require(db.run("""INSERT INTO wallet_transactions VALUES(:i,:o,:e,:d,:h,:n)
+            ON CONFLICT(event) DO NOTHING""", i=uid(),o=owner,e=event,d=delta,h=held,n=now()).rowcount == 1)
+    db.run("UPDATE wallets SET balance=:b,reserved=:r WHERE owner=:o",
+           b=balance, r=reserved, o=owner)
+
+
+@app.get("/api/admin/billing")
+def billing_report(user=ADMIN, db=DB):
+    return billing.report(db)
+
+
+def wan_limit(db, owner):
+    entry = db.one("""SELECT action,created FROM audit_logs
+        WHERE target=:o AND action LIKE 'wan daily limit %'
+        ORDER BY created DESC,id DESC LIMIT 1""", o=owner)
+    if not entry:
+        return None, 0
+    value = entry["action"].split()[-1]
+    return (None if value == "off" else int(value)), entry["created"]
+
+
+def wan_today(db, owner, timestamp):
+    start = timestamp - timestamp % 86400
+    return db.one("""SELECT COUNT(*) AS total FROM jobs j
+        WHERE j.owner=:o AND j.created>=:start AND j.created<:end
+        AND EXISTS (SELECT 1 FROM job_events e WHERE e.job=j.id
+            AND e.status IN ('kie_queued','wave_queued'))""",
+        o=owner, start=start, end=start+86400)["total"]
+
+
+class DailyLimit(Input):
+    limit: int | None = Field(..., strict=True, ge=0, le=100000)
+
+
+@app.post("/api/admin/customers/{customer}/limit")
+def set_daily_limit(customer: UUID, data: DailyLimit, user=ADMIN, db=DB):
+    owner = str(customer)
+    require(db.one("SELECT id FROM users WHERE id=:o AND role='customer'" + db.lock, o=owner), 404)
+    previous, stamp = wan_limit(db, owner)
+    if previous != data.limit:
+        value = "off" if data.limit is None else str(data.limit)
+        # Serialize same-second edits under the customer row lock.
+        db.run("INSERT INTO audit_logs VALUES(:i,:a,:v,:o,:n)", i=uid(), a=user["id"],
+               v="wan daily limit "+value, o=owner, n=max(now(), stamp+1))
+    return {"limit": data.limit}
+
+
+@app.get("/api/admin/customers/{customer}")
+def customer_detail(customer: UUID, offset: int = 0, user=ADMIN, db=DB):
+    require(offset >= 0, 422)
+    owner = str(customer)
+    account = db.one("""SELECT u.email,u.suspended,w.balance,w.reserved
+        FROM users u JOIN wallets w ON w.owner=u.id
+        WHERE u.id=:o AND u.role='customer'""", o=owner)
+    require(account, 404)
+    costs = db.one("""SELECT COALESCE(SUM(u.cents),0) AS cents
+        FROM jobs j JOIN provider_usage u ON u.request_id=j.id WHERE j.owner=:o""", o=owner)
+    rows = db.rows("""SELECT j.id,j.created,j.status,j.payload,u.cents
+        FROM jobs j LEFT JOIN provider_usage u ON u.request_id=j.id
+        WHERE j.owner=:o ORDER BY j.created DESC,j.id DESC LIMIT 11 OFFSET :skip""",
+        o=owner, skip=offset)
+    for row in rows:
+        spec = json.loads(row.pop("payload"))
+        row["source"] = ("WaveSpeed" if spec.get("model") == "wan22" else
+                         "KIE" if "credits" in spec else "Studio")
+    return {**account, **costs, "limit": wan_limit(db, owner)[0],
+            "today": wan_today(db, owner, now()), "jobs": rows[:10], "more": len(rows)>10}
+
+
+# Use the same normalized reference for both channels and manual adjustments.
+def lock_reference(db):
+    if db.lock:
+        db.run("SELECT pg_advisory_xact_lock(412005)")
+
+
+@app.post("/api/topups")
+def submit_topup(file: UploadFile, method: Literal["kbzpay", "wavepay"] = Form(...),
+                 credits: str = Form(...), reference: str = Form(...), user=USER, db=DB):
+    require(user["role"] == "customer", 403)
+    require(credits in {"50", "100", "250", "500", "1000"}, 422)
+    ref = reference.strip()
+    require(re.fullmatch(r"[a-zA-Z0-9-]{4,64}", ref), 422)
+    ref = ref.upper()
+    raw = file.file.read(5_000_001)
+    require(len(raw) <= 5_000_000, 413)
+    try:
+        clean = storage.image_bytes(raw, file.content_type)
+    except ValueError:
+        raise HTTPException(422, "Invalid receipt") from None
+    owner = user["id"]
+    require(db.one("""SELECT COUNT(*) AS n FROM payments
+        WHERE owner=:o AND status='pending'""", o=owner)["n"] < 5, 409)
+    lock_reference(db)
+    for table in ("payments", "manual_transactions"):
+        require(not db.one(f"SELECT id FROM {table} WHERE UPPER(TRIM(reference))=:r", r=ref))
+    proof_id = store_asset(db, owner, method, clean)
+    key = uid()
+    db.run("""INSERT INTO payments(id,owner,reference,proof,credits,created)
+        VALUES(:i,:o,:r,:p,:c,:n)""", i=key, o=owner, r=ref, p=proof_id, c=int(credits), n=now())
+    audit(db, user, "submit "+method+" receipt", key)
+    return {"id": key, "status": "pending"}
+
+
+class ReceiptCheck(Input):
+    reference: str = Field(max_length=64)
+    amount_mmk: int = Field(strict=True, gt=0)
+    verified: bool = Field(strict=True)
 
 
 class ManualEntry(Input):
@@ -500,8 +631,9 @@ def record_manual(customer: UUID, data: ManualEntry, user=ADMIN, db=DB):
     owner = str(customer)
     require(db.one("SELECT id FROM users WHERE id=:o AND role='customer' AND suspended=0"
                    + db.lock, o=owner), 404)
+    lock_reference(db)
     ref = data.reference.upper()
-    require(not db.one("SELECT id FROM payments WHERE reference=:r", r=ref))
+    require(not db.one("SELECT id FROM payments WHERE UPPER(TRIM(reference))=:r", r=ref))
     key = uid()
     require(db.run("""INSERT INTO manual_transactions
         (id,owner,actor,reference,amount_mmk,delta,created)
@@ -515,8 +647,9 @@ def record_manual(customer: UUID, data: ManualEntry, user=ADMIN, db=DB):
 @app.get("/api/admin")
 def overview(user=ADMIN,db=DB):
     return {"users":db.rows("SELECT id,email,role,suspended FROM users ORDER BY created DESC LIMIT 100"),
-            "payments":db.rows("""SELECT p.*, a.created AS proof_created FROM payments p
-                JOIN assets a ON a.id=p.proof WHERE p.status='pending'"""),
+            "payments":db.rows("""SELECT p.*, a.created AS proof_created,a.kind AS method,u.email FROM payments p
+                JOIN assets a ON a.id=p.proof JOIN users u ON u.id=p.owner
+                WHERE p.status='pending' ORDER BY p.created,p.id LIMIT 100"""),
             "manual":db.rows("""SELECT m.*,u.email FROM manual_transactions m
                 JOIN users u ON u.id=m.owner ORDER BY m.created DESC LIMIT 100"""),
             "jobs":db.rows("SELECT id,status,attempts FROM jobs ORDER BY created DESC LIMIT 100"),
@@ -555,9 +688,24 @@ def proof(key: UUID,user=ADMIN,db=DB):
 
 
 @app.post("/api/admin/payment/{key}")
-def review(key: UUID,approve: bool,user=ADMIN,db=DB):
+def review(key: UUID,approve: bool,check: ReceiptCheck | None = None,user=ADMIN,db=DB):
     row = db.one("SELECT * FROM payments WHERE id=:i AND status='pending'"+db.lock,i=str(key))
     require(row and row["owner"]!=user["id"])
+    if approve:
+        receipt = db.one("SELECT * FROM assets WHERE id=:p AND owner=:o",
+                         p=row["proof"], o=row["owner"])
+        require(receipt and retention.remaining(receipt) != 0, 410)
+        reference = row["reference"].strip().upper()
+        if receipt["kind"] in ("kbzpay","wavepay"):
+            require(check and check.verified and check.reference.strip().upper() == reference
+                    and check.amount_mmk == row["credits"] * 500, 422)
+            require(db.one("SELECT id FROM users WHERE id=:o AND role='customer' AND suspended=0"
+                           + db.lock, o=row["owner"]))
+        lock_reference(db)
+        require(reference and not db.one("SELECT id FROM manual_transactions WHERE UPPER(TRIM(reference))=:r",
+                                         r=reference))
+        require(not db.one("""SELECT id FROM payments WHERE status='approved'
+                AND UPPER(TRIM(reference))=:r""", r=reference))
     status = "approved" if approve else "rejected"
     db.run("UPDATE payments SET status=:s WHERE id=:i",s=status,i=str(key))
     if approve:
@@ -644,14 +792,14 @@ def queue(data: Story,user=USER,db=DB):
 
 
 
-def enqueue_wan(db, user, key, encoded, data):
+def enqueue_wan(db, user, key, encoded, data, submitted_at=None):
     status = "wave_queued" if isinstance(data, WaveRequest) else "kie_queued"
     prompt=uid()
     db.run("INSERT INTO prompts VALUES(:i,:o,:p,NULL,:b,:n)",
            i=prompt,o=user["id"],p=str(data.project),b=data.prompt,n=now())
     db.run("""INSERT INTO jobs(id,owner,prompt,key_id,payload,status,created)
               VALUES(:i,:o,:p,:k,:v,:status,:n)""",
-           i=key,o=user["id"],p=prompt,k=str(data.key),v=encoded,status=status,n=now())
+           i=key,o=user["id"],p=prompt,k=str(data.key),v=encoded,status=status,n=submitted_at if submitted_at is not None else now())
     event(db,key,status)
 
 @app.post("/api/wan")
@@ -697,12 +845,17 @@ def generate_wan(data: WanRequest | WaveRequest, user=ADMIN, db=DB):
         image=owned(db,"assets",data.image,owner)
         require(image["kind"]=="image" and 0<image["size"]<=10_000_000,422)
         require(not db.one("SELECT id FROM payments WHERE proof=:i",i=str(data.image)),403)
+    submitted_at = now()
+    if user["role"] == "customer":
+        limit, _ = wan_limit(db, owner)
+        if limit is not None and wan_today(db, owner, submitted_at) >= limit:
+            raise HTTPException(429, "Daily Wan limit reached")
     key=uid()
     if mola:
         credit(db,owner,"reserve:"+key,0,mola)
     else:
         audit(db, user, "admin wallet waived", key)
-    enqueue_wan(db, user, key, encoded, data)
+    enqueue_wan(db, user, key, encoded, data, submitted_at)
     audit(db,user,"WaveSpeed Wan 2.2 requested" if wave else "Wan generation requested",key)
     return {"id":key}
 

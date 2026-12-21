@@ -43,11 +43,26 @@ def check_video_ui(browser):
         for key in ("kie", "wave", "customers")
     ]}
 
+    account = {"limit": 5}
+
     def fake(route):
         import json
         path = route.request.url.split("/api/")[-1]
+        if path.startswith("admin/profiles?"):
+            return route.fulfill(json={"rows": [{"id":"customer", "role":"customer",
+                "email":"sample@example.org", "suspended":0}], "more":False})
+        if path == "admin/customers/customer/limit":
+            assert route.request.method == "POST"
+            account.update(route.request.post_data_json)
+            return route.fulfill(json=account)
+        if path.startswith("admin/customers/customer?"):
+            return route.fulfill(json={"email":"sample@example.org", "suspended":0,
+                "balance":10, "reserved":2, "cents":40, "limit":account["limit"], "today":2,
+                "jobs":[], "more":False})
         if path.startswith("admin/profiles"):
             return route.fulfill(json={"rows": [], "more": False})
+        if path == "admin/billing":
+            return route.fulfill(json={"checked": 12345, "count": 0, "rows": []})
         if path == "admin/providers":
             return route.fulfill(json=panel)
         if path == "admin/providers/check":
@@ -98,12 +113,28 @@ def check_video_ui(browser):
     page.get_by_role("button", name="Admin", exact=True).click()
     panel_ui = page.get_by_role("region", name="AI provider management")
     expect(panel_ui).to_contain_text("$1.05")
+    billing = page.get_by_role("region", name="Billing review")
+    expect(billing).to_contain_text("No discrepancies found")
+    billing.get_by_role("button", name="Run checks").click()
+    expect(billing).to_contain_text("No discrepancies found")
     panel_ui.get_by_role("button", name="Test APIs & refresh balances").click()
     expect(panel_ui).to_contain_text("Low balance")
     page.once("dialog", lambda dialog: dialog.accept())
     panel_ui.get_by_role("button", name="Pause KIE").click()
     expect(panel_ui.get_by_role("button", name="Resume KIE")).to_be_visible()
     page.set_viewport_size({"width": 375, "height": 800})
+    page.get_by_role("button", name="View profile", exact=False).first.click()
+    customer = page.get_by_role("region", name="Customer management")
+    expect(customer).to_contain_text("$0.40")
+    expect(customer.get_by_label("Daily AI video limit")).to_have_value("5")
+    customer.get_by_label("Daily AI video limit").fill("0")
+    page.once("dialog", lambda dialog: dialog.accept())
+    customer.get_by_role("button", name="Save limit").click()
+    expect(customer).to_contain_text("2 / 0")
+    assert account["limit"] == 0
+    customer.get_by_text("Adjust credits").click()
+    expect(customer.get_by_label("Transaction reference")).to_be_visible()
+    assert customer.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     assert panel_ui.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
     assert len(submitted) == 1
     page.close()
@@ -261,10 +292,21 @@ def smoke():
             expect(page.get_by_placeholder("Project name")).to_be_visible()
             page.get_by_role("button", name="Wallet", exact=True).click()
             check_wallet_prices(page)
+            expect(page.get_by_role("region", name="Wallet activity")).to_contain_text("No credit activity yet")
+            expect(page.get_by_role("region", name="Billing review")).to_have_count(0)
             expect(page.get_by_role("heading", name="Payment simulator")).to_have_count(0)
             contact = page.get_by_role("link", name="Contact @MOLA_Suppor_t on Telegram")
             expect(contact).to_have_attribute("href", "https://t.me/MOLA_Suppor_t")
-            expect(page.locator("input[type=file]")).to_have_count(0)
+            form = page.get_by_role("region", name="Submit a receipt")
+            form.get_by_label("Payment method").select_option("wavepay")
+            form.get_by_label("Transaction reference").fill("TEST-"+secrets.token_hex(6))
+            form.get_by_label("Receipt screenshot").set_input_files({
+                "name":"test.png", "mimeType":"image/png", "buffer":image.getvalue()})
+            form.get_by_role("button", name="Submit for review").click()
+            history = page.get_by_role("region", name="Payment requests")
+            expect(history).to_contain_text("WavePay")
+            expect(history).to_contain_text("pending")
+            assert form.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
             page.get_by_role("button", name="Settings", exact=True).click()
             check_eye(page, password)
             page.get_by_role("button", name="Sign out").click()
