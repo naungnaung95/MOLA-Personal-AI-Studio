@@ -46,3 +46,5 @@ for path, host, token in (("/", "staging.example.org", ""), ("/api/health", "sta
         raise SystemExit("Gateway failed to deny access")
 print("Gateway denied unsigned requests.")
 PY
+
+sh production/rehearse.sh

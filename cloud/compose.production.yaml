@@ -1,0 +1,97 @@
+name: mola-production
+x-runtime: &runtime
+  build: ./api
+  entrypoint: ["python", "/app/production.py"]
+  volumes:
+    - ./production/launch.py:/app/production.py:ro
+    - ./staging/launch.py:/app/staging_launch.py:ro
+    - provider_state:/provider-state
+  environment: &appenv
+    PROD_HOST: ${PROD_HOST:?required}
+    PROD_DATABASE_URL: ${PROD_DATABASE_URL:?required}
+    MOLA_PROVIDER_DIR: /provider-state
+    R2_BUCKET: ${PROD_R2_BUCKET:?required}
+    R2_ENDPOINT: ${PROD_R2_ENDPOINT:?set R2 endpoint}
+    AWS_ACCESS_KEY_ID: ${PROD_AWS_ACCESS_KEY_ID:?set R2 access ID}
+    AWS_SECRET_ACCESS_KEY: ${PROD_AWS_SECRET_ACCESS_KEY:?set R2 secret}
+    AWS_EC2_METADATA_DISABLED: "true"
+  networks: [app]
+  security_opt: [no-new-privileges:true]
+x-service: &service
+  <<: *runtime
+  depends_on:
+    preflight: {condition: service_completed_successfully}
+  restart: unless-stopped
+services:
+  preflight:
+    <<: *runtime
+    command: ["ready"]
+  backend:
+    <<: *service
+    command: ["api"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=10)"]
+      interval: 60s
+      timeout: 15s
+      start_period: 20s
+      retries: 3
+  frontend:
+    build: ./web
+    networks: [app]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      start_period: 15s
+  access:
+    build: ./staging/access
+    environment:
+      ACCESS_TEAM_DOMAIN: ${PROD_ACCESS_TEAM_DOMAIN:?set Access team domain}
+      ACCESS_AUD: ${PROD_ACCESS_AUD:?set Access application audience}
+    networks: [gate]
+    restart: unless-stopped
+  gateway:
+    image: caddy:2-alpine
+    environment:
+      STAGING_HOST: ${PROD_HOST:?required}
+    volumes:
+      - ./staging/Caddyfile:/etc/caddy/Caddyfile:ro
+    networks: [edge, gate, app]
+    depends_on:
+      backend: {condition: service_healthy}
+      frontend: {condition: service_healthy}
+      access: {condition: service_started}
+    restart: unless-stopped
+  host_origin:
+    image: caddy:2-alpine
+    profiles: [host-origin]
+    volumes: [./production/relay.Caddyfile:/etc/caddy/Caddyfile:ro]
+    networks: [edge]
+    ports: ["127.0.0.1:18080:8080"]
+    restart: unless-stopped
+  docker_origin:
+    image: caddy:2-alpine
+    profiles: [docker-origin]
+    volumes: [./production/relay.Caddyfile:/etc/caddy/Caddyfile:ro]
+    networks: [edge]
+    restart: unless-stopped
+  render_worker:
+    <<: *service
+    command: ["render"]
+  media_cleanup:
+    <<: *service
+    command: ["cleanup"]
+    profiles: [cleanup]
+  maintenance:
+    <<: *service
+    command: ["maintenance"]
+    environment:
+      <<: *appenv
+      AWS_ACCESS_KEY_ID: ""
+      AWS_SECRET_ACCESS_KEY: ""
+networks:
+  edge: {}
+  gate: {}
+  app: {}
+volumes:
+  provider_state: {}
