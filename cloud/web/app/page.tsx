@@ -3,6 +3,7 @@ import StoryboardPreview from "./StoryboardPreview"
 import "./studio.css"
 import {BillingReview,CreditActivity} from "./Billing"
 import ProviderPanel from "./ProviderPanel"
+import Customer from "./Customer"
 import Wan from "./Wan"
 import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
@@ -26,6 +27,10 @@ async function api(path:string, data?:object, initial=false, method?:"GET"|"POST
   if (!res.ok && ["register","login","me","studio","admin"].includes(path))
     throw Error(await registrationError(res,path))
   if (!res.ok) {
+    if(path==="wan"&&res.status===429){
+      const detail=await res.json().catch(()=>null)
+      throw Error(detail?.detail==="Daily Wan limit reached"?"Daily AI video limit reached. Resets at 00:00 UTC (06:30 Myanmar).":"Too many requests. Try again later.")
+    }
     if((path==="admin/wan"||path==="wan")&&res.status===409)throw Error("Check your balance, existing jobs and pending invoices before retrying.")
     if(path.startsWith("admin/manual/")&&res.status===409)throw Error("Check the payment reference and available credits. This adjustment was not applied.")
     if(path.startsWith("admin/providers/recover/"))throw Error("Result check unavailable. Refresh invoices and check worker status.")
@@ -139,7 +144,7 @@ function Glyph({name}:{name:string}){
   return <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]||paths.spark}/></svg>
 }
 
-function CreatorDirectory(){
+function CreatorDirectory({refresh}:{refresh:()=>Promise<void>}){
   const [query,setQuery]=useState("")
   const [owner,setOwner]=useState<Item>()
   const [offset,setOffset]=useState(0)
@@ -156,8 +161,9 @@ function CreatorDirectory(){
   return <section className="content-card directory">
     <div className="studio-tools"><h2>{owner?owner.email:"Creator profiles"}</h2>
       {owner?<button className="text-action" onClick={()=>{setOwner(undefined);setOffset(0)}}>All profiles</button>:
-      <input type="search" aria-label="Search creator profiles" maxLength={120} placeholder="Search by email" value={query} onChange={e=>{setOffset(0);setQuery(e.target.value)}}/>}
+      <input type="search" aria-label="Search creator profiles" maxLength={120} placeholder="Search by email or MOLA ID" value={query} onChange={e=>{setOffset(0);setQuery(e.target.value)}}/>}
     </div>
+    {owner?.role==="customer"&&<Customer key={owner.id} owner={owner.id} request={api} refresh={refresh}/>}
     {error?<p role="alert">Could not load profiles. Reopen Admin to try again.</p>:!result?<p>Loading…</p>:
       !result.rows.length?<p>{owner?"No available creations.":"No matching creators."}</p>:
       owner?<div className="library-grid">{result.rows.map(v=><article className="media-card" key={v.id}>
@@ -176,7 +182,6 @@ function CreatorDirectory(){
 export default function Home(){
   const [user,setUser]=useState<User>()
   const [lists,setLists]=useState<Lists>({})
-  const [search,setSearch]=useState("")
   const [page,setPage]=useState("Studio")
   const photoInput=useRef<HTMLInputElement>(null)
   const [projectId,setProjectId]=useState("")
@@ -676,17 +681,9 @@ export default function Home(){
           {page==="Admin"&&user.role==="admin"&&<div className="page-stack">
             <ProviderPanel request={api}/>
             <BillingReview request={api}/>
-            <CreatorDirectory/>
-            <section className="content-card"><h2>Manual transactions</h2><p>Verify the transaction yourself. Use fictional payments during testing.</p>
-              <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh dashboard</button>
-              <label>Find a customer by email or MOLA ID<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search customer…"/></label>
-              {search.trim()&&rows("users").filter(u=>u.role==="customer"&&!u.suspended&&[u.email,u.id].some(v=>v.toLowerCase().includes(search.trim().toLowerCase()))).map(u=>
-                <form key={u.id} onSubmit={e=>{e.preventDefault();const form=e.currentTarget,fields=new FormData(form);const delta=Number(fields.get("delta")),amount_mmk=Number(fields.get("amount_mmk")),reference=String(fields.get("reference")).trim();if(!delta){setNote("Enter a nonzero credit change.");return}if(confirm("Record "+reference+" for "+u.email+" · "+amount_mmk+" MMK · "+delta+" credits?"))void act("admin/manual/"+u.id,{delta,amount_mmk,reference,confirmed:true},form)}}>
-                  <b>{u.email}</b><p>{u.id}</p><label>Unique transaction reference<input name="reference" minLength={4} maxLength={64} required/></label><label>Amount in MMK (0 for a correction)<input name="amount_mmk" type="number" min={0} max={1000000000000} required/></label><label>Credits to add or deduct<input name="delta" type="number" min={-100000} max={100000} required/></label><button className="primary-button">Record verified transaction</button>
-                </form>)}
-            </section>
+            <CreatorDirectory refresh={refresh}/>
+            <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh dashboard</button>
             <section className="content-card"><h2>Recent transactions</h2>{rows("manualLog").map(r=><article key={r.id}>{new Date(r.created*1000).toLocaleString()} · {r.email} · {r.reference} · {r.amount_mmk} MMK · {r.delta} credits</article>)}</section>
-            <section className="content-card"><h2>Accounts</h2>{rows("users").map(u=><article key={u.id}>{u.email} · {u.role}{u.role==="customer"&&<button onClick={()=>{if(confirm((u.suspended?"Restore ":"Suspend ")+u.email+"?"))void act("admin/suspend/"+u.id+"?block="+!u.suspended)}}>{u.suspended?"Restore":"Suspend"}</button>}</article>)}</section>
             <section className="content-card"><h2>Provider budget</h2>{!rows("budgets").length&&<p>No recorded requests.</p>}{rows("budgets").map(b=><article key={b.month}>{b.month} · spent ${(b.spent/100).toFixed(2)} · held ${(b.reserved/100).toFixed(2)} · {b.spent+b.reserved>=2000?"Blocked":b.spent+b.reserved>=1800?"Hold":b.spent+b.reserved>=1500?"Warning":b.spent+b.reserved>=1000?"Review":"Within budget"}</article>)}</section>
             <section className="content-card"><h2>Invoice review</h2><p>Match the request to the provider’s task history. Enter zero only for a verified no-charge result. An unknown task ID does not confirm a refund.</p>{!rows("unsettled").length&&<p>No outstanding reservations.</p>}{rows("unsettled").map(r=><form key={r.id} onSubmit={e=>{e.preventDefault();const cents=Number(new FormData(e.currentTarget).get("cents"));if(confirm("Verified the final invoice for "+r.id+" at "+cents+" cents? This permanently closes the hold."))void act("admin/reconcile/"+r.id,{cents,confirmed:true})}}><p>{r.month} · {r.status} · {r.estimate} cents held</p><p>Request {r.id} · Provider ID {r.external_id||"unknown"}</p>
               {r.status==="submitted"&&r.external_id&&r.job_status==="failed"&&<button type="button" className="subtle-button" onClick={()=>{

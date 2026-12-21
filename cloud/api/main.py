@@ -372,7 +372,7 @@ def delete_session(key: UUID, user=USER, db=DB):
 def creator_profiles(offset: int = 0, q: str = "", user=ADMIN, db=DB):
     require(offset >= 0 and len(q) <= 120, 422)
     rows = db.rows("""SELECT id,email,role,created,suspended FROM users
-        WHERE lower(email) LIKE :q ORDER BY created DESC,id LIMIT 21 OFFSET :offset""",
+        WHERE lower(email) LIKE :q OR lower(CAST(id AS TEXT)) LIKE :q ORDER BY created DESC,id LIMIT 21 OFFSET :offset""",
         q="%" + q.lower() + "%", offset=offset)
     return {"rows": rows[:20], "more": len(rows) > 20}
 
@@ -515,6 +515,64 @@ def credit(db,owner,event,delta,held):
 @app.get("/api/admin/billing")
 def billing_report(user=ADMIN, db=DB):
     return billing.report(db)
+
+
+def wan_limit(db, owner):
+    entry = db.one("""SELECT action,created FROM audit_logs
+        WHERE target=:o AND action LIKE 'wan daily limit %'
+        ORDER BY created DESC,id DESC LIMIT 1""", o=owner)
+    if not entry:
+        return None, 0
+    value = entry["action"].split()[-1]
+    return (None if value == "off" else int(value)), entry["created"]
+
+
+def wan_today(db, owner, timestamp):
+    start = timestamp - timestamp % 86400
+    return db.one("""SELECT COUNT(*) AS total FROM jobs j
+        WHERE j.owner=:o AND j.created>=:start AND j.created<:end
+        AND EXISTS (SELECT 1 FROM job_events e WHERE e.job=j.id
+            AND e.status IN ('kie_queued','wave_queued'))""",
+        o=owner, start=start, end=start+86400)["total"]
+
+
+class DailyLimit(Input):
+    limit: int | None = Field(..., strict=True, ge=0, le=100000)
+
+
+@app.post("/api/admin/customers/{customer}/limit")
+def set_daily_limit(customer: UUID, data: DailyLimit, user=ADMIN, db=DB):
+    owner = str(customer)
+    require(db.one("SELECT id FROM users WHERE id=:o AND role='customer'" + db.lock, o=owner), 404)
+    previous, stamp = wan_limit(db, owner)
+    if previous != data.limit:
+        value = "off" if data.limit is None else str(data.limit)
+        # Serialize same-second edits under the customer row lock.
+        db.run("INSERT INTO audit_logs VALUES(:i,:a,:v,:o,:n)", i=uid(), a=user["id"],
+               v="wan daily limit "+value, o=owner, n=max(now(), stamp+1))
+    return {"limit": data.limit}
+
+
+@app.get("/api/admin/customers/{customer}")
+def customer_detail(customer: UUID, offset: int = 0, user=ADMIN, db=DB):
+    require(offset >= 0, 422)
+    owner = str(customer)
+    account = db.one("""SELECT u.email,u.suspended,w.balance,w.reserved
+        FROM users u JOIN wallets w ON w.owner=u.id
+        WHERE u.id=:o AND u.role='customer'""", o=owner)
+    require(account, 404)
+    costs = db.one("""SELECT COALESCE(SUM(u.cents),0) AS cents
+        FROM jobs j JOIN provider_usage u ON u.request_id=j.id WHERE j.owner=:o""", o=owner)
+    rows = db.rows("""SELECT j.id,j.created,j.status,j.payload,u.cents
+        FROM jobs j LEFT JOIN provider_usage u ON u.request_id=j.id
+        WHERE j.owner=:o ORDER BY j.created DESC,j.id DESC LIMIT 11 OFFSET :skip""",
+        o=owner, skip=offset)
+    for row in rows:
+        spec = json.loads(row.pop("payload"))
+        row["source"] = ("WaveSpeed" if spec.get("model") == "wan22" else
+                         "KIE" if "credits" in spec else "Studio")
+    return {**account, **costs, "limit": wan_limit(db, owner)[0],
+            "today": wan_today(db, owner, now()), "jobs": rows[:10], "more": len(rows)>10}
 
 
 class ManualEntry(Input):
@@ -682,14 +740,14 @@ def queue(data: Story,user=USER,db=DB):
 
 
 
-def enqueue_wan(db, user, key, encoded, data):
+def enqueue_wan(db, user, key, encoded, data, submitted_at=None):
     status = "wave_queued" if isinstance(data, WaveRequest) else "kie_queued"
     prompt=uid()
     db.run("INSERT INTO prompts VALUES(:i,:o,:p,NULL,:b,:n)",
            i=prompt,o=user["id"],p=str(data.project),b=data.prompt,n=now())
     db.run("""INSERT INTO jobs(id,owner,prompt,key_id,payload,status,created)
               VALUES(:i,:o,:p,:k,:v,:status,:n)""",
-           i=key,o=user["id"],p=prompt,k=str(data.key),v=encoded,status=status,n=now())
+           i=key,o=user["id"],p=prompt,k=str(data.key),v=encoded,status=status,n=submitted_at if submitted_at is not None else now())
     event(db,key,status)
 
 @app.post("/api/wan")
@@ -735,12 +793,17 @@ def generate_wan(data: WanRequest | WaveRequest, user=ADMIN, db=DB):
         image=owned(db,"assets",data.image,owner)
         require(image["kind"]=="image" and 0<image["size"]<=10_000_000,422)
         require(not db.one("SELECT id FROM payments WHERE proof=:i",i=str(data.image)),403)
+    submitted_at = now()
+    if user["role"] == "customer":
+        limit, _ = wan_limit(db, owner)
+        if limit is not None and wan_today(db, owner, submitted_at) >= limit:
+            raise HTTPException(429, "Daily Wan limit reached")
     key=uid()
     if mola:
         credit(db,owner,"reserve:"+key,0,mola)
     else:
         audit(db, user, "admin wallet waived", key)
-    enqueue_wan(db, user, key, encoded, data)
+    enqueue_wan(db, user, key, encoded, data, submitted_at)
     audit(db,user,"WaveSpeed Wan 2.2 requested" if wave else "Wan generation requested",key)
     return {"id":key}
 

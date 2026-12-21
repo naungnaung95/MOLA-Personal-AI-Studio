@@ -840,6 +840,55 @@ class Suite(unittest.TestCase):
         self.assertTrue(self.a.delete("/api/assets/"+video).is_success)
         self.assertFalse(other.get(gallery).json()["rows"])
 
+    def test_customer_management(self):
+        from db import uid, now
+        from unittest.mock import patch
+        owner = self.a.get("/api/me").json()["id"]
+        admin = self.account("manager")
+        aid = admin.get("/api/me").json()["id"]
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin' WHERE id=:a", a=aid)
+            d.run("UPDATE wallets SET balance=20 WHERE owner=:o", o=owner)
+        path = "/api/admin/customers/"+owner
+        limit = path+"/limit"
+        self.assertEqual(self.a.get(path).status_code, 403)
+        self.assertEqual(self.a.post(limit, json={"limit":1}).status_code, 403)
+        self.assertEqual(admin.get("/api/admin/customers/"+aid).status_code, 404)
+        self.assertEqual(admin.get("/api/admin/profiles?q="+owner).json()["rows"][0]["id"], owner)
+        self.assertIsNone(admin.get(path).json()["limit"])
+        for bad in (-1, True, "1"):
+            self.assertEqual(admin.post(limit, json={"limit":bad}).status_code, 422)
+        project = self.a.post("/api/projects", json={"name":"Draft"}).json()["id"]
+        data = dict(project=project, key=uid(), prompt="Test movement", audio=True)
+        with (patch.dict(os.environ, KIE_ENABLED="1", MOLA_CUSTOMER_WAN="1",
+                         WAVESPEED_ENABLED="1", WAVESPEED_CONFIGURED="1"),
+              patch("storage.remote", return_value="bucket")):
+            self.assertTrue(admin.post(limit, json={"limit":1}).is_success)
+            job = self.a.post("/api/wan", json=data).json()["id"]
+            self.assertEqual(self.a.post("/api/wan", json=data).json()["id"], job)
+            second = dict(data, key=uid(), prompt="Other movement")
+            self.assertEqual(self.a.post("/api/wan", json=second).status_code, 429)
+            with transaction() as d:
+                d.run("INSERT INTO assets VALUES(:i,:o,'image',100,:t)", i=(image:=uid()), o=owner, t=now())
+                d.run("INSERT INTO provider_budgets(month,spent) VALUES('test',40)")
+                d.run("INSERT INTO provider_requests VALUES(:i,'test',40,NULL,'complete')", i=job)
+                d.run("INSERT INTO provider_usage VALUES(:i,:j,40,:t)", i=uid(), j=job, t=now())
+            wave = dict(project=project, model="wan22", image=image, key=uid(), prompt="Slow pan")
+            self.assertEqual(self.a.post("/api/wan", json=wave).status_code, 429)
+            report = admin.get(path).json()
+            self.assertEqual((report["today"], report["reserved"], report["cents"]), (1,7,40))
+            self.assertNotIn("payload", report["jobs"][0])
+            self.assertEqual(report["jobs"][0]["source"], "KIE")
+            self.assertEqual(admin.get(path+"?offset=10").json()["jobs"], [])
+            from main import wan_today
+            with transaction() as d:
+                self.assertEqual(wan_today(d, owner, now()+86400), 0)
+            self.assertTrue(admin.post(limit, json={"limit":0}).is_success)
+            self.assertEqual(admin.get(path).json()["limit"], 0)
+            self.assertTrue(admin.post(limit, json={"limit":None}).is_success)
+            self.assertTrue(self.a.post("/api/wan", json=wave).is_success)
+            self.assertEqual(admin.get(path).json()["today"], 2)
+
     def test_customer_wan_credits(self):
         from db import uid
         from unittest.mock import patch
