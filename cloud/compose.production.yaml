@@ -62,14 +62,18 @@ services:
       frontend: {condition: service_healthy}
       access: {condition: service_started}
     restart: unless-stopped
-  tunnel:
-    profiles: [publish]
-    image: cloudflare/cloudflared:latest
-    command: ["tunnel", "--no-autoupdate", "run"]
-    environment:
-      TUNNEL_TOKEN: ${PROD_TUNNEL_TOKEN:?set dedicated tunnel token}
+  host_origin:
+    image: caddy:2-alpine
+    profiles: [host-origin]
+    volumes: [./production/relay.Caddyfile:/etc/caddy/Caddyfile:ro]
     networks: [edge]
-    depends_on: [gateway]
+    ports: ["127.0.0.1:18080:8080"]
+    restart: unless-stopped
+  docker_origin:
+    image: caddy:2-alpine
+    profiles: [docker-origin]
+    volumes: [./production/relay.Caddyfile:/etc/caddy/Caddyfile:ro]
+    networks: [edge]
     restart: unless-stopped
   render_worker:
     <<: *service

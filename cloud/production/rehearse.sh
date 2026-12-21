@@ -7,12 +7,12 @@ bash -n production.sh
 export PROD_HOST=studio.example.org PROD_DATABASE_URL=unused PROD_R2_BUCKET=mola-prod-example
 export PROD_R2_ENDPOINT=unused PROD_AWS_ACCESS_KEY_ID=unused PROD_AWS_SECRET_ACCESS_KEY=unused
 export PROD_ACCESS_TEAM_DOMAIN=example.cloudflareaccess.com PROD_ACCESS_AUD=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-export PROD_TUNNEL_TOKEN=unused
 prod() {
   docker compose -p "mola-check-$$" -f compose.production.yaml "$@"
 }
-trap 'prod down' EXIT
-prod --profile publish --profile cleanup config -q
+trap 'prod --profile docker-origin down' EXIT
+prod --profile host-origin --profile docker-origin --profile cleanup config -q
+prod --profile docker-origin run --rm --no-deps docker_origin caddy validate --config /etc/caddy/Caddyfile
 prod config --format json | python3 -c '
 import json, sys
 services=json.load(sys.stdin)["services"]
@@ -22,7 +22,7 @@ for name in ("access","gateway","frontend"):
     assert not set(services[name].get("environment",{})).intersection({"PROD_DATABASE_URL","AWS_SECRET_ACCESS_KEY","TUNNEL_TOKEN"})
 '
 prod run --rm --no-deps gateway caddy validate --config /etc/caddy/Caddyfile
-prod up -d --build --no-deps access gateway
+prod --profile docker-origin up -d --build --no-deps access gateway docker_origin
 prod exec -T access python - <<'PY'
 import http.client
 import time
@@ -46,3 +46,4 @@ for path, host, token in (("/", "studio.example.org", ""), ("/api/health", "stud
         raise SystemExit("Gateway failed to deny access")
 print("Gateway denied unsigned requests.")
 PY
+prod exec -T gateway sh -c 'wget -S -O /dev/null --header="Host: studio.example.org" http://docker_origin:8080/ 2>&1 | grep -q "403"'
