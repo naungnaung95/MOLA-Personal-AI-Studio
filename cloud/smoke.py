@@ -43,15 +43,21 @@ def check_video_ui(browser):
         for key in ("kie", "wave", "customers")
     ]}
 
+    account = {"limit": 5}
+
     def fake(route):
         import json
         path = route.request.url.split("/api/")[-1]
         if path.startswith("admin/profiles?"):
             return route.fulfill(json={"rows": [{"id":"customer", "role":"customer",
                 "email":"sample@example.org", "suspended":0}], "more":False})
+        if path == "admin/customers/customer/limit":
+            assert route.request.method == "POST"
+            account.update(route.request.post_data_json)
+            return route.fulfill(json=account)
         if path.startswith("admin/customers/customer?"):
             return route.fulfill(json={"email":"sample@example.org", "suspended":0,
-                "balance":10, "reserved":2, "cents":40, "limit":5, "today":2,
+                "balance":10, "reserved":2, "cents":40, "limit":account["limit"], "today":2,
                 "jobs":[], "more":False})
         if path.startswith("admin/profiles"):
             return route.fulfill(json={"rows": [], "more": False})
@@ -121,6 +127,11 @@ def check_video_ui(browser):
     customer = page.get_by_role("region", name="Customer management")
     expect(customer).to_contain_text("$0.40")
     expect(customer.get_by_label("Daily AI video limit")).to_have_value("5")
+    customer.get_by_label("Daily AI video limit").fill("0")
+    page.once("dialog", lambda dialog: dialog.accept())
+    customer.get_by_role("button", name="Save limit").click()
+    expect(customer).to_contain_text("2 / 0")
+    assert account["limit"] == 0
     customer.get_by_text("Adjust credits").click()
     expect(customer.get_by_label("Transaction reference")).to_be_visible()
     assert customer.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
