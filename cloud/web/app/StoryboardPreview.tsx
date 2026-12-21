@@ -8,10 +8,10 @@ function Lake(){
   return <svg className="lake" aria-hidden="true" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice">
     <defs>
       <linearGradient id="dusk" x2="0" y2="1">
-        <stop stopColor="#112b3d"/><stop offset=".62" stopColor="#397477"/><stop offset="1" stopColor="#efbb83"/>
+        <stop stopColor="#123869"/><stop offset=".62" stopColor="#538ed2"/><stop offset="1" stopColor="#ffd29b"/>
       </linearGradient>
       <linearGradient id="inlet" x2="0" y2="1">
-        <stop stopColor="#387678"/><stop offset="1" stopColor="#0b222d"/>
+        <stop stopColor="#62b9e6"/><stop offset="1" stopColor="#123b78"/>
       </linearGradient>
     </defs>
     <path fill="url(#dusk)" d="M0 0H800V340H0Z"/>
@@ -19,14 +19,14 @@ function Lake(){
     <circle cx="604" cy="236" r="165" fill="url(#sunlight)"/>
     <path d="M378 146l98-8 164 8-84 4zM650 104l150-19v11z" opacity=".23" fill="#ffedc6"/>
     <circle cx="604" cy="236" r="45" fill="#ffe1aa"/>
-    <path fill="#497777" d="M0 240L135 170 270 260 350 230 510 295 635 248 706 265 800 219V350H0Z"/>
-    <path fill="#21535a" d="M0 164L91 209 120 205 225 275 304 286 426 323 565 305 696 273 800 212V342H0Z"/>
+    <path fill="#558aca" d="M0 240L135 170 270 260 350 230 510 295 635 248 706 265 800 219V350H0Z"/>
+    <path fill="#285c97" d="M0 164L91 209 120 205 225 275 304 286 426 323 565 305 696 273 800 212V342H0Z"/>
     <path fill="url(#inlet)" d="M0 325H800V450H0Z"/>
     <path stroke="#ffd9a3" strokeWidth="3" opacity=".65" d="M564 331h79m-64 7h39m-45 8h60m-51 10h26m-14 12h23m-29 13h14"/>
-    <path fill="#102d38" d="M0 235L84 268 153 319 309 344 0 351ZM800 267L722 312 662 325 800 329Z"/>
+    <path fill="#143b66" d="M0 235L84 268 153 319 309 344 0 351ZM800 267L722 312 662 325 800 329Z"/>
     <path stroke="#b9d0c2" strokeWidth="2" opacity=".4" d="M200 371h90m-23 6h47m48-19h75m-10 11h26m27 30h66m-37 10h63m64-36h24"/>
-    <path fill="#0a202b" d="M0 336L78 351 189 393 370 450H0ZM800 340L700 390 563 450H800Z"/>
-    <path stroke="#102d38" fill="none" strokeWidth="2.5" d="M650 146q10 0 16 8q5-9 18-10m-62 23q7 0 11 6q4-7 12-7"/>
+    <path fill="#091f40" d="M0 336L78 351 189 393 370 450H0ZM800 340L700 390 563 450H800Z"/>
+    <path stroke="#143b66" fill="none" strokeWidth="2.5" d="M650 146q10 0 16 8q5-9 18-10m-62 23q7 0 11 6q4-7 12-7"/>
   </svg>
 }
 

@@ -5,6 +5,8 @@ import {BillingReview,CreditActivity} from "./Billing"
 import ProviderPanel from "./ProviderPanel"
 import {Topup,PaymentHistory,Review} from "./Topups"
 import Customer from "./Customer"
+import Identity from "./Identity"
+import "./sky.css"
 import Wan from "./Wan"
 import {registrationError} from "./registration"
 import {moveScene,sceneCaptions} from "./story"
@@ -125,6 +127,7 @@ function PasswordField({label,creating=false,busy}:{
 
 function Glyph({name}:{name:string}){
   const paths:Record<string,string>={
+    home:"M3 10l9-7 9 7v10H15v-7H9v7H3z",
     studio:"M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
     characters:"M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M20 8v6 M23 11h-6",
     library:"M3 5h18v14H3z M7 15l3-3 3 3 2-2 3 3 M8 9h.01",
@@ -188,6 +191,7 @@ export default function Home(){
   const [user,setUser]=useState<User>()
   const [lists,setLists]=useState<Lists>({})
   const [page,setPage]=useState("Studio")
+  useEffect(()=>{window.scrollTo(0,0)},[page])
   const photoInput=useRef<HTMLInputElement>(null)
   const [projectId,setProjectId]=useState("")
   const [uploadNote,setUploadNote]=useState("")
@@ -369,10 +373,11 @@ export default function Home(){
       {!reset&&<button type="button" className="light" onClick={()=>setRegister(!register)}>{register?"Use existing account":"Register"}</button>}
       {!register&&<button type="button" className="light" onClick={()=>setReset(!reset)}>{reset?"Back to login":"Forgot password?"}</button>}
     </form>{status}</main>
-  const pages=["Studio","AI Video","Characters","Profile","Wallet","History","Settings",...(user.role==="admin"?["Review","Admin"]:[])]
-  const navIcon:Record<string,string>={"AI Video":"spark",Studio:"studio",Characters:"characters",Profile:"profile",Wallet:"wallet",History:"history",Settings:"settings",Review:"review",Admin:"admin"}
+  const pages=["Dashboard","Studio","AI Video","Characters","Profile","Wallet","History","Settings",...(user.role==="admin"?["Review","Admin"]:[])]
+  const navIcon:Record<string,string>={Dashboard:"home","AI Video":"spark",Studio:"studio",Characters:"characters",Profile:"profile",Wallet:"wallet",History:"history",Settings:"settings",Review:"review",Admin:"admin"}
   const subtitles:Record<string,string>={
     "AI Video":"Generate a clip from an image or a text prompt.",
+    Dashboard:"Your projects, media and credits.",
     Studio:"Arrange photos, preview your scenes and export a film.",
     Characters:"Keep your recurring characters and visual notes in one place.",
     Profile:"Your creations and saved media.",
@@ -392,7 +397,7 @@ export default function Home(){
       </a>
       <div className="workspace-label">WORKSPACE</div>
       <nav className="nav-group" aria-label="Workspace">
-        {pages.filter(p=>["AI Video","Studio","Characters","Profile"].includes(p)).map(p=>
+        {pages.filter(p=>["Dashboard","AI Video","Studio","Characters","Profile"].includes(p)).map(p=>
           <button key={p} className="nav-link" aria-current={page===p?"page":undefined}
             onClick={()=>{setPage(p);setNote("")}}>
             <Glyph name={navIcon[p]}/><span>{p}</span>
@@ -434,9 +439,9 @@ export default function Home(){
           <p>{subtitles[page]}</p>
         </div>
         <div className="topbar-tools">
-          <div className="credit-pill"><span className="credit-icon"><Glyph name="spark"/></span>
+          <button className="credit-pill" aria-label="Open credit wallet" onClick={()=>setPage("Wallet")}><span className="credit-icon"><Glyph name="spark"/></span>
             <span><b>{user.admin_free?"Admin":available}</b><small>{user.admin_free?"0 MOLA per video":"credits available"}</small></span>
-          </div>
+          </button>
           <button className="mobile-signout" aria-label="Sign out" onClick={()=>act("logout")}><Glyph name="logout"/></button>
         </div>
       </header>
@@ -456,6 +461,46 @@ export default function Home(){
                 return saved.id
               }}/>
           </div>
+          {page==="Dashboard"&&<div className="page-stack dashboard">
+            <section className="sky-hero">
+              <span className="eyebrow">CREATOR WORKSPACE</span>
+              <h2>Welcome, {user.email.split("@")[0]}</h2>
+              <p>Start with a photo, a prompt or a storyboard.</p>
+              <div className="sky-actions">
+                <button className="primary-button" onClick={()=>setPage("AI Video")}><Glyph name="spark"/> Create AI video</button>
+                <button className="subtle-button" onClick={()=>setPage("Studio")}><Glyph name="film"/> Open Studio</button>
+              </div>
+            </section>
+            <Identity id={user.id}/>
+            <div className="dashboard-links">
+              {[
+                ["Wallet","Available credits",available,"wallet"],
+                ["Studio","Project sessions",rows("projects").length,"studio"],
+                ["Profile","Saved photos",images.length,"image"],
+                ["Profile","Saved videos",rows("assets").filter(a=>a.kind==="video").length,"film"]
+              ].map(([destination,label,value,icon])=>
+                <button className="metric-link" key={label} onClick={()=>setPage(String(destination))}>
+                  <Glyph name={String(icon)}/><span>{label}<strong>{value}</strong></span><Glyph name="arrow"/>
+                </button>)}
+            </div>
+            {(rows("assets").length===100||rows("projects").length===100)&&<small>Counts reflect up to 100 recent projects and 100 recent media files.</small>}
+            <section className="content-card">
+              <div className="studio-tools"><h2>Recent projects</h2><button className="text-action" onClick={()=>setPage("Studio")}>New project <Glyph name="plus"/></button></div>
+              {!rows("projects").length&&<p>Create a project in Studio to start organizing your scenes.</p>}
+              {rows("projects").slice(0,4).map(p=><button className="session-link" key={p.id}
+                onClick={()=>{setProjectId(p.id);setPage("Studio")}}>
+                <Glyph name="film"/><b>{p.name}</b><span>{new Date(p.created*1000).toLocaleDateString()}</span><Glyph name="arrow"/>
+              </button>)}
+            </section>
+            <section className="content-card">
+              <div className="studio-tools"><h2>Latest videos</h2><button className="text-action" onClick={()=>setPage("Profile")}>Open Profile <Glyph name="arrow"/></button></div>
+              {!rows("assets").some(a=>a.kind==="video")&&<p>Your completed videos will appear here.</p>}
+              <div className="dashboard-videos">{rows("assets").filter(a=>a.kind==="video").slice(0,3).map(a=>
+                <div key={a.id}><video controls playsInline preload="metadata" src={"/api/assets/"+a.id+"/preview"} aria-label={"Video "+a.id.slice(0,8)}/>
+                  <a href={"/api/assets/"+a.id}><Glyph name="download"/> Download · {new Date(a.created*1000).toLocaleDateString()}</a>
+                </div>)}</div>
+            </section>
+          </div>}
           {page==="Studio"&&<div className="film-studio" data-workspace="studio-pro">
             <section className="content-card project-bar">
               <div className="studio-tools"><b>Project session</b>
@@ -576,6 +621,7 @@ export default function Home(){
               </div>
               <button className="primary-button" onClick={()=>setPage("AI Video")}>Create video <Glyph name="arrow"/></button>
             </header>
+            <Identity id={user.id}/>
             <header className="media-page-heading">
               <div><span className="eyebrow">YOUR PORTFOLIO</span><h1>My creations</h1><p>Your finished videos and source files, organized in one place.</p></div>
               <span className="count-pill">{rows("assets").length} {rows("assets").length===1?"item":"items"}</span>
@@ -642,6 +688,7 @@ export default function Home(){
               <div><span className="eyebrow light-eyebrow">AVAILABLE MOLA CREDITS</span><h2>{available} <small>credits</small></h2><p>{user.balance} total · {user.reserved} held for pending jobs</p></div>
               <span className="wallet-art"><Glyph name="wallet"/></span>
             </section>
+            <Identity id={user.id}/>
             <CreditActivity items={rows("wallet_transactions")}/>
             {user.admin_free && <section className="content-card"><h2>Admin credit waiver</h2><p>Video generation and exports use 0 MOLA credits. WaveSpeed, KIE and fal still charge the connected provider accounts.</p></section>}
             <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>KBZPay and WavePay · USDT simulation only.</p></div></div>
@@ -659,7 +706,6 @@ export default function Home(){
                 </tr>)}</tbody>
               </table>
               <p>For KBZPay help, contact @MOLA_Suppor_t on Telegram. Use sample receipts only.</p>
-              <p>Your MOLA ID · <code style={{overflowWrap:"anywhere"}}>{user.id}</code></p>
               <a className="telegram" aria-label="Contact @MOLA_Suppor_t on Telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact MOLA Support on Telegram <Glyph name="arrow"/></a>
               <p className="fine-print">Never share your KPay PIN, one-time code, MOLA password or recovery code.</p>
             </section>
@@ -669,7 +715,7 @@ export default function Home(){
             <PaymentHistory items={rows("payments")}/>
           </div>}
 
-          {page==="Settings"&&<div className="page-stack"><section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="settings"/></span><div><h2>Account security</h2><p>Keep your recovery code up to date and stored safely.</p></div></div>
+          {page==="Settings"&&<div className="page-stack"><Identity id={user.id}/><section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="settings"/></span><div><h2>Account security</h2><p>Keep your recovery code up to date and stored safely.</p></div></div>
             <form onSubmit={submit("recovery")}><h3>Replace recovery code</h3><p>Creating a new code invalidates the old one immediately.</p><PasswordField label="Current password" busy={busy}/><button className="primary-button">Generate new code</button></form>
           </section></div>}
 
