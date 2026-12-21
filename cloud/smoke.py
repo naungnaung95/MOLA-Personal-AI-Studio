@@ -48,6 +48,8 @@ def check_video_ui(browser):
         path = route.request.url.split("/api/")[-1]
         if path.startswith("admin/profiles"):
             return route.fulfill(json={"rows": [], "more": False})
+        if path == "admin/billing":
+            return route.fulfill(json={"checked": 12345, "count": 0, "rows": []})
         if path == "admin/providers":
             return route.fulfill(json=panel)
         if path == "admin/providers/check":
@@ -98,6 +100,10 @@ def check_video_ui(browser):
     page.get_by_role("button", name="Admin", exact=True).click()
     panel_ui = page.get_by_role("region", name="AI provider management")
     expect(panel_ui).to_contain_text("$1.05")
+    billing = page.get_by_role("region", name="Billing review")
+    expect(billing).to_contain_text("No discrepancies found")
+    billing.get_by_role("button", name="Run checks").click()
+    expect(billing).to_contain_text("No discrepancies found")
     panel_ui.get_by_role("button", name="Test APIs & refresh balances").click()
     expect(panel_ui).to_contain_text("Low balance")
     page.once("dialog", lambda dialog: dialog.accept())
@@ -261,6 +267,8 @@ def smoke():
             expect(page.get_by_placeholder("Project name")).to_be_visible()
             page.get_by_role("button", name="Wallet", exact=True).click()
             check_wallet_prices(page)
+            expect(page.get_by_role("region", name="Wallet activity")).to_contain_text("No credit activity yet")
+            expect(page.get_by_role("region", name="Billing review")).to_have_count(0)
             expect(page.get_by_role("heading", name="Payment simulator")).to_have_count(0)
             contact = page.get_by_role("link", name="Contact @MOLA_Suppor_t on Telegram")
             expect(contact).to_have_attribute("href", "https://t.me/MOLA_Suppor_t")

@@ -948,3 +948,115 @@ class Suite(unittest.TestCase):
                 self.assertEqual(d.one("SELECT balance,reserved FROM wallets"),dict(balance=10,reserved=0))
                 self.assertEqual(d.one("SELECT status FROM jobs")["status"], "complete")
                 self.assertEqual(len(d.rows("SELECT id FROM assets")), 1)
+
+    def test_hold_is_owned_and_cannot_close_twice(self):
+        from db import uid
+        from main import credit, HTTPException
+        owner = self.a.get("/api/me").json()["id"]
+        other = self.account("holder").get("/api/me").json()["id"]
+        first, second = uid(), uid()
+        with transaction() as d:
+            for who in (owner, other):
+                credit(d, who, "manual:"+uid(), 12, 0)
+            credit(d, owner, "reserve:"+first, 0, 4)
+            credit(d, owner, "reserve:"+second, 0, 4)
+            credit(d, other, "reserve:"+uid(), 0, 4)
+        for who, kind, charge, held in ((other,"release",0,-4), (owner,"capture",-1,-1),
+                                        (owner,"capture",-2,-4), (owner,"reserve",0,4)):
+            with self.assertRaises(HTTPException), transaction() as d:
+                credit(d, who, kind+":"+first, charge, held)
+        with transaction() as d:
+            credit(d, owner, "release:"+first, 0, -4)
+        with self.assertRaises(HTTPException), transaction() as d:
+            credit(d, owner, "capture:"+first, -4, -4)
+        with transaction() as d:
+            credit(d, owner, "capture:"+second, -4, -4)
+        me = self.a.get("/api/me").json()
+        self.assertEqual((me["balance"], me["reserved"]), (8,0))
+
+    def test_concurrent_hold_finalization(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from db import uid
+        from main import credit, HTTPException
+        owner = self.a.get("/api/me").json()["id"]
+        key = uid()
+        with transaction() as d:
+            credit(d, owner, "manual:"+uid(), 10, 0)
+            credit(d, owner, "reserve:"+key, 0, 4)
+            credit(d, owner, "reserve:"+uid(), 0, 4)
+
+        def finalize(kind):
+            try:
+                with transaction() as d:
+                    credit(d, owner, kind+":"+key, -4 if kind == "capture" else 0, -4)
+                return 1
+            except HTTPException:
+                return 0
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sum(pool.map(finalize, ["capture","release"])), 1)
+        self.assertEqual(self.a.get("/api/me").json()["reserved"], 4)
+
+    def test_read_only_billing_report(self):
+        from db import uid
+        from main import credit
+        route = "/api/admin/billing"
+        self.assertEqual(self.a.get(route).status_code, 403)
+        owner = self.a.get("/api/me").json()["id"]
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin'")
+        self.assertEqual(self.a.get(route).json()["count"], 0)
+        with transaction() as d:
+            credit(d, owner, "manual:"+uid(), 10, 0)
+            credit(d, owner, "reserve:"+uid(), 0, 3)
+            d.run("UPDATE wallets SET balance=9")
+            d.run("INSERT INTO provider_budgets(month,spent) VALUES('2026-01',20)")
+        for _ in range(2):
+            issues = self.a.get(route).json()["rows"]
+            self.assertEqual({r["kind"] for r in issues}, {"wallet","orphan","provider"})
+            self.assertEqual(self.a.get("/api/me").json()["balance"], 9)
+        with transaction() as d:
+            d.run("INSERT INTO wallet_transactions VALUES(:i,:o,:e,-1,-1,0)",
+                  i=uid(),o=owner,e="capture:"+uid())
+        self.assertIn("settlement", [x["kind"] for x in self.a.get(route).json()["rows"]])
+
+    def test_failed_render_releases_once(self):
+        from worker import claim, finish
+        self.enqueue()
+        for _ in range(3):
+            job = claim()
+            finish(job, None)
+        finish(job, None)
+        me = self.a.get("/api/me").json()
+        self.assertEqual((me["balance"], me["reserved"]), (10,0))
+        data = self.a.get("/api/studio").json()
+        self.assertTrue(data["jobs"][0]["released"])
+        self.assertEqual(sum(t["event"].startswith("release:") for t in data["wallet_transactions"]), 1)
+
+    def test_missing_hold_blocks_render(self):
+        from worker import claim
+        from billing import report
+        self.enqueue()
+        with transaction() as d:
+            d.run("DELETE FROM wallet_transactions WHERE event LIKE 'reserve:%'")
+        self.assertIsNone(claim())
+        with transaction() as d:
+            self.assertEqual({x["kind"] for x in report(d)["rows"]}, {"wallet","blocked"})
+        self.assertFalse(self.a.get("/api/studio").json()["jobs"][0]["released"])
+
+    def test_legacy_approval_cannot_repeat_manual_credit(self):
+        from db import uid, now
+        from main import store_asset
+        admin = self.account("cashier")
+        owner = self.a.get("/api/me").json()["id"]
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin' WHERE email='cashier@example.org'")
+        data = dict(reference="Kpay-123", amount_mmk=5000, delta=10, confirmed=True)
+        self.assertTrue(admin.post("/api/admin/manual/"+owner, json=data).is_success)
+        key = uid()
+        with transaction() as d:
+            proof = store_asset(d, owner, "image", b"receipt")
+            d.run("""INSERT INTO payments(id,owner,reference,proof,credits,created)
+                     VALUES(:i,:o,' kPaY-123 ',:p,10,:n)""", i=key,o=owner,p=proof,n=now())
+        self.assertEqual(admin.post("/api/admin/payment/"+key+"?approve=true").status_code, 409)
+        self.assertEqual(self.a.get("/api/me").json()["balance"],10)

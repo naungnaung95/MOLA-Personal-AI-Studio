@@ -1,6 +1,7 @@
 "use client"
 import StoryboardPreview from "./StoryboardPreview"
 import "./studio.css"
+import {BillingReview,CreditActivity} from "./Billing"
 import ProviderPanel from "./ProviderPanel"
 import Wan from "./Wan"
 import {registrationError} from "./registration"
@@ -26,6 +27,7 @@ async function api(path:string, data?:object, initial=false, method?:"GET"|"POST
     throw Error(await registrationError(res,path))
   if (!res.ok) {
     if((path==="admin/wan"||path==="wan")&&res.status===409)throw Error("Check your balance, existing jobs and pending invoices before retrying.")
+    if(path.startsWith("admin/manual/")&&res.status===409)throw Error("Check the payment reference and available credits. This adjustment was not applied.")
     if(path.startsWith("admin/providers/recover/"))throw Error("Result check unavailable. Refresh invoices and check worker status.")
     if(path.startsWith("admin/reconcile/")&&res.status===409)throw Error("This job is active or already settled. Refresh the dashboard.")
     if((path==="admin/wan"||path==="wan")&&res.status===503)throw Error("Provider unavailable. Check the selected worker.")
@@ -627,9 +629,10 @@ export default function Home(){
 
           {page==="Wallet"&&<div className="page-stack">
             <section className="wallet-overview">
-              <div><span className="eyebrow light-eyebrow">YOUR MOLA BALANCE</span><h2>{available} <small>credits</small></h2><p>{user.reserved} credits currently held for exports.</p></div>
+              <div><span className="eyebrow light-eyebrow">AVAILABLE MOLA CREDITS</span><h2>{available} <small>credits</small></h2><p>{user.balance} total · {user.reserved} held for pending jobs</p></div>
               <span className="wallet-art"><Glyph name="wallet"/></span>
             </section>
+            <CreditActivity items={rows("wallet_transactions")}/>
             {user.admin_free && <section className="content-card"><h2>Admin credit waiver</h2><p>Video generation and exports use 0 MOLA credits. WaveSpeed, KIE and fal still charge the connected provider accounts.</p></section>}
             <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>KPay via Telegram · USDT is for testing only.</p></div></div>
               <p className="wallet-warning">Preview prices only. Do not send real money.</p>
@@ -653,7 +656,6 @@ export default function Home(){
             {user.role==="admin"&&<PaymentSimulator/>}
             {rows("manual").length>0&&<section className="content-card"><h2>Manual transactions</h2>{rows("manual").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.reference} · {a.amount_mmk} MMK · {a.delta} credits</article>)}</section>}
             {rows("payments").length>0&&<section className="content-card"><h2>Payments</h2>{rows("payments").map(a=><article key={a.id}>{a.reference} · {a.status}</article>)}</section>}
-            {rows("wallet_transactions").length>0&&<section className="content-card"><h2>Credit activity</h2>{rows("wallet_transactions").map(a=><article key={a.id}>{a.event.split(":")[0]} · change {a.delta} · held change {a.held}</article>)}</section>}
           </div>}
 
           {page==="Settings"&&<div className="page-stack"><section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="settings"/></span><div><h2>Account security</h2><p>Keep your recovery code up to date and stored safely.</p></div></div>
@@ -673,6 +675,7 @@ export default function Home(){
 
           {page==="Admin"&&user.role==="admin"&&<div className="page-stack">
             <ProviderPanel request={api}/>
+            <BillingReview request={api}/>
             <CreatorDirectory/>
             <section className="content-card"><h2>Manual transactions</h2><p>Verify the transaction yourself. Use fictional payments during testing.</p>
               <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh dashboard</button>

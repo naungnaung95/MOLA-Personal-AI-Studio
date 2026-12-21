@@ -2,7 +2,7 @@
 import {pausedReason} from "./wanStatus"
 import {useRef,useState, type FormEvent} from "react"
 
-type Row = {lease?:number,failure?:string,review?:boolean,id:string,name:string,payload?:string,status:string,result:string,progress?:number,created:number}
+type Row = {released?:boolean,lease?:number,failure?:string,review?:boolean,id:string,name:string,payload?:string,status:string,result:string,progress?:number,created:number}
 type Props = {
   admin:boolean, deleteSession:(id:string)=>Promise<boolean>, visible:boolean, kie:boolean, wave:boolean, projects:Row[], images:Row[], jobs:Row[], available:number, free:boolean,
   request:(path:string,data:object)=>Promise<string>, library:()=>void
@@ -142,7 +142,7 @@ export default function Wan({admin,deleteSession,visible,kie,wave,projects,image
           {shown?.result?visible?<video key={shown.result} controls playsInline preload="metadata" src={"/api/assets/"+shown.result+"/preview"}/>:null:
           shown?<div className="job-display" role="status"><b>{stage(shown,kie,wave)}</b>
             {pausedReason(shown,kie,wave)?<p>Check provider history before retrying. This view does not submit another request.</p>:shown.status==="failed"?<p>{shown.failure||"Check provider history before submitting again."}
-              {shown.failure&&spec.credits>0&&" MOLA hold released."}
+              {spec.credits>0&&(shown.released?" MOLA hold released.":" Check your wallet or contact support before retrying.")}
               {shown.review&&" Check Admin → Invoice review."}</p>:shown.status==="complete"?<p>This file is no longer available.</p>:<>
             <progress value={shown.progress||0} max="100"/><span>{shown.progress||0}% · Job progress</span></>}</div>:
           needsImage&&source?<img alt="Source frame" src={"/api/assets/"+source.id+"/preview"}/>:<span className="sample">Concept art</span>}

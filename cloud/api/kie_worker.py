@@ -1,5 +1,6 @@
 """Persisted Wan worker with isolated provider queues. Never resubmits an ambiguous createTask."""
 import json,logging,os,time
+import billing
 import wan_errors
 import provider_panel as panel
 import kie,providers,storage,wavespeed
@@ -12,6 +13,10 @@ def transition(db,k,s,p,delay=0):
     db.run("UPDATE jobs SET status=:s,progress=:p,lease=:l WHERE id=:i",s=s,p=p,l=now()+delay,i=k); event(db,k,s)
 def finish(db,row,data=None,provider_failed=False):
     k,o=row["id"],row["owner"]; price=json.loads(row["payload"])["credits"]
+    if price and not billing.open_hold(db, o, k, price):
+        transition(db, k, "failed", 0)
+        event(db, k, "wan_error:billing")
+        return
     result=store_asset(db,o,"video",data) if data else None
     if price: credit(db,o,("capture:" if result else "release:")+k,-price if result else 0,-price)
     if provider_failed:
@@ -89,11 +94,14 @@ def start(row, wave=False):
             return
         # A customer can never run a waived or trial request.
         price = 1 if wave else spec.cost()[1]
-        funded = json.loads(r["payload"])["credits"] == price and d.one(
-            "SELECT id FROM wallet_transactions WHERE owner=:o AND event=:e AND held=:h",
-            o=r["owner"], e="reserve:"+k, h=price)
+        amount = json.loads(r["payload"])["credits"]
+        if amount and (amount != price or not billing.open_hold(d, r["owner"], k, price)):
+            # An inconsistent hold needs investigation, never another debit.
+            transition(d, k, "failed", 0)
+            event(d, k, "wan_error:billing")
+            return
         if (not wan_access(user) or user["suspended"] or
-                (user["role"] != "admin" and (k == TRIAL or not funded))):
+                (user["role"] != "admin" and (k == TRIAL or not amount))):
             fail(d, r, "access")
             return
         try:

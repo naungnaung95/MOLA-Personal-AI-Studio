@@ -2,6 +2,7 @@
 import re
 
 REASONS = {
+    "billing": "The credit hold needs review. Contact support before retrying.",
     "paused": "Generation paused by administrator. No new task was submitted.",
     "source": "Check image access, format and size.",
     "balance": "Insufficient provider credits.",

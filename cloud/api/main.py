@@ -1,3 +1,4 @@
+import billing
 import provider_panel as panel
 import storage
 import wan_errors
@@ -306,6 +307,16 @@ def studio(user=USER,db=DB):
     result["projects"] = db.rows("""SELECT * FROM projects p WHERE owner=:o AND NOT EXISTS
         (SELECT 1 FROM audit_logs a WHERE a.actor=p.owner AND a.target=p.id AND a.action='delete session')
         ORDER BY created DESC, id LIMIT 100""", o=user["id"])
+    # Show a release only when a ledger entry exists, including older jobs
+    # whose reserve may be outside the last hundred wallet events.
+    released = {r["id"] for r in db.rows("""SELECT j.id FROM jobs j JOIN wallet_transactions t
+        ON t.owner=j.owner AND t.event='release:' || CAST(j.id AS TEXT)
+        WHERE j.owner=:o AND j.status='failed' ORDER BY j.created DESC LIMIT 100""", o=user["id"])}
+    for job in result["jobs"]:
+        if job["status"] == "failed":
+            job["released"] = job["id"] in released
+    result["wallet_transactions"].sort(
+        key=lambda tx: (tx["created"], not tx["event"].startswith("reserve:")), reverse=True)
     if user["role"] == "admin":
         errors = db.rows("""SELECT e.job,e.status,r.status AS invoice FROM job_events e
             JOIN jobs j ON j.id=e.job LEFT JOIN provider_requests r ON r.id=j.id
@@ -480,11 +491,30 @@ def delete_asset(key: UUID,user=USER,db=DB):
 
 
 def credit(db,owner,event,delta,held):
-    require(db.run("""UPDATE wallets SET balance=balance+:d,reserved=reserved+:h
-        WHERE owner=:o AND balance+:d>=reserved+:h AND reserved+:h>=0""",
-        o=owner,d=delta,h=held).rowcount)
-    db.run("INSERT INTO wallet_transactions VALUES(:i,:o,:e,:d,:h,:n)",
-           i=uid(),o=owner,e=event,d=delta,h=held,n=now())
+    # Serializing on the wallet makes capture/release mutually exclusive even
+    # when two worker attempts are finishing different jobs for the same owner.
+    wallet = db.one("SELECT balance,reserved FROM wallets WHERE owner=:o"+db.lock, o=owner)
+    require(wallet and type(delta) is int and type(held) is int)
+    kind, _, key = event.partition(":")
+    if kind in ("capture", "release"):
+        require(key and billing.open_hold(db, owner, key, -held))
+        require(delta == (held if kind == "capture" else 0))
+    elif kind == "reserve":
+        require(key and delta == 0 and held > 0)
+    else:
+        require(held >= 0)
+    balance = wallet["balance"] + delta
+    reserved = wallet["reserved"] + held
+    require(0 <= reserved <= balance <= 2_147_483_647)
+    require(db.run("""INSERT INTO wallet_transactions VALUES(:i,:o,:e,:d,:h,:n)
+            ON CONFLICT(event) DO NOTHING""", i=uid(),o=owner,e=event,d=delta,h=held,n=now()).rowcount == 1)
+    db.run("UPDATE wallets SET balance=:b,reserved=:r WHERE owner=:o",
+           b=balance, r=reserved, o=owner)
+
+
+@app.get("/api/admin/billing")
+def billing_report(user=ADMIN, db=DB):
+    return billing.report(db)
 
 
 class ManualEntry(Input):
@@ -501,7 +531,7 @@ def record_manual(customer: UUID, data: ManualEntry, user=ADMIN, db=DB):
     require(db.one("SELECT id FROM users WHERE id=:o AND role='customer' AND suspended=0"
                    + db.lock, o=owner), 404)
     ref = data.reference.upper()
-    require(not db.one("SELECT id FROM payments WHERE reference=:r", r=ref))
+    require(not db.one("SELECT id FROM payments WHERE UPPER(TRIM(reference))=:r", r=ref))
     key = uid()
     require(db.run("""INSERT INTO manual_transactions
         (id,owner,actor,reference,amount_mmk,delta,created)
@@ -558,6 +588,14 @@ def proof(key: UUID,user=ADMIN,db=DB):
 def review(key: UUID,approve: bool,user=ADMIN,db=DB):
     row = db.one("SELECT * FROM payments WHERE id=:i AND status='pending'"+db.lock,i=str(key))
     require(row and row["owner"]!=user["id"])
+    if approve:
+        reference = row["reference"].strip().upper()
+        require(reference and not db.one("SELECT id FROM manual_transactions WHERE UPPER(TRIM(reference))=:r",
+                                         r=reference))
+        if db.lock:
+            db.run("SELECT pg_advisory_xact_lock(412005)")
+        require(not db.one("""SELECT id FROM payments WHERE status='approved'
+                AND UPPER(TRIM(reference))=:r""", r=reference))
     status = "approved" if approve else "rejected"
     db.run("UPDATE payments SET status=:s WHERE id=:i",s=status,i=str(key))
     if approve:
