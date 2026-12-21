@@ -1036,12 +1036,20 @@ class Suite(unittest.TestCase):
     def test_missing_hold_blocks_render(self):
         from worker import claim
         from billing import report
-        self.enqueue()
+        from db import uid, now
+        owner = self.a.get("/api/me").json()["id"]
+        project = self.a.post("/api/projects", json={"name":"No hold"}).json()["id"]
+        # Simulate a legacy job with no reservation. Ledger history stays immutable.
         with transaction() as d:
-            d.run("DELETE FROM wallet_transactions WHERE event LIKE 'reserve:%'")
+            prompt = uid()
+            d.run("INSERT INTO prompts VALUES(:i,:o,:p,NULL,'test',:n)",
+                  i=prompt, o=owner, p=project, n=now())
+            d.run("""INSERT INTO jobs(id,owner,prompt,key_id,payload,created)
+                     VALUES(:i,:o,:p,:k,:body,:n)""",
+                  i=uid(),o=owner,p=prompt,k=uid(),body="{}",n=now())
         self.assertIsNone(claim())
         with transaction() as d:
-            self.assertEqual({x["kind"] for x in report(d)["rows"]}, {"wallet","blocked"})
+            self.assertEqual({x["kind"] for x in report(d)["rows"]}, {"blocked"})
         self.assertFalse(self.a.get("/api/studio").json()["jobs"][0]["released"])
 
     def test_legacy_approval_cannot_repeat_manual_credit(self):
