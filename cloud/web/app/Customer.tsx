@@ -1,6 +1,7 @@
 "use client"
 import {useEffect,useState} from "react"
 import "./customer.css"
+import Identity from "./Identity"
 
 type Detail = {
   email:string, suspended:number, balance:number, reserved:number, cents:number,
@@ -52,10 +53,11 @@ export default function Customer({owner,request,refresh}:Props){
   const action=info.suspended?"Restore":"Suspend"
   return <section className="customer" aria-label="Customer management">
     <div className="studio-tools">
-      <div><b>{info.suspended?"Suspended":"Active"}</b> · MOLA ID {owner}</div>
+      <div><b>{info.suspended?"Suspended":"Active"}</b></div>
       <button className="text-action" disabled={saving} onClick={()=>{setMessage("");reload()}}>Refresh account</button>
       <button className="subtle-button" disabled={saving} onClick={()=>save("admin/suspend/"+owner+"?block="+!info.suspended,{},action+" this account?"+(info.suspended?"":" Active sessions will end."))}>{action} account</button>
     </div>
+    <Identity id={owner}/>
     <div className="customer-metrics">
       <div>Available MOLA<strong>{info.balance-info.reserved}</strong></div>
       <div>Held MOLA<strong>{info.reserved}</strong></div>

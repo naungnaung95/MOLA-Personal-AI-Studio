@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" fill="none">
+<defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#42b8f3"/><stop offset="1" stop-color="#e4f7ff"/></linearGradient>
+  <linearGradient id="water" x2=".3" y2="1"><stop stop-color="#8de3fa"/><stop offset="1" stop-color="#209cda"/></linearGradient>
+  <linearGradient id="land" x2="0" y2="1"><stop stop-color="#3d8ed1"/><stop offset="1" stop-color="#15528a"/></linearGradient>
+  <g id="bird" stroke="#164c7c" stroke-linecap="round" stroke-width="2.5"><path d="M0 0q10-2 17 6 3-10 17-13"/></g>
+  <g id="boat">
+    <path fill="#133e67" d="M-37 0H40L24 9H-26Z"/><path stroke="#1c5175" stroke-width="2" d="M0 2v-92"/>
+    <path fill="#fffdf6" d="M-3-86Q-36-48-33-7L-3-12Z"/><path fill="#ffac65" d="M4-76 37-8 4-11Z"/>
+    <path fill="#fff" opacity=".5" d="M-29 15H23L-7 21 18 26-28 29 6 33-5 48Z"/>
+  </g>
+</defs>
+<path fill="url(#sky)" d="M0 0H1000V300H0Z"/>
+<circle cx="679" cy="165" r="105" fill="#fffcdd" opacity=".2"/><circle cx="679" cy="165" r="78" fill="#fff6cf"/>
+<path fill="#fff" opacity=".7" d="M340 114q11-12 44-11 24-35 58-9 34-8 43 9l86 11ZM750 63l54-7q26-23 51-8 43-48 85-5 37-2 60 11v9ZM533 154l49-7 81 7Z"/>
+<path fill="#80c7ec" d="m0 145 267-49 176 83 69-29 157 96 159-77 172 23v118H0Z"/>
+<path fill="#5aa9df" d="m0 125 231 72 99-38 96 48 58-21 119 69 213-68 73-55 111-31v204H0Z"/>
+<path fill="url(#land)" d="m0 109 160 26 192 96 125 8 154 40 152-29 64-42 79-22 74-51v164H0Z"/>
+<path fill="url(#water)" d="M0 274H1000V400H0Z"/>
+<path fill="#fff5cc" opacity=".85" d="M592 276h187l-109 7 58 4-120 5 88 4-32 4-29-3 8-11Z"/>
+<path stroke="#ddf8ff" stroke-width="2" stroke-linecap="round" d="M503 291h42m-37 6h19m74 19h85m-40 8h24m93-29h61m-88 48h43m-7 7h45m-348 24h116m22-21h48m-11 14h49m31 20h118"/>
+<path fill="#184d78" d="M0 159 348 274l162 10-510 38ZM1000 198l-81 26-55 47-79 10 215 8Z"/>
+<use href="#boat" transform="translate(726 326) scale(.84)"/><use href="#boat" transform="translate(568 305) scale(.41)"/>
+<use href="#bird" x="768" y="111"/><use href="#bird" transform="translate(813 90) scale(.68)"/><use href="#bird" transform="translate(795 136) scale(.46)"/>
+<path fill="#0e385f" d="M1000 280 950 314 905 322 856 360 787 400H1000Z"/>
+</svg>
