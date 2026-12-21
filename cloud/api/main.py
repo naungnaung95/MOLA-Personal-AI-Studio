@@ -5,7 +5,7 @@ import wan_errors
 import retention
 from kie import WanRequest
 from wavespeed import WaveRequest
-from fastapi import UploadFile
+from fastapi import Form, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
 from uuid import UUID
 from typing import Literal
@@ -290,6 +290,7 @@ def owned(db, table, key, owner):
         require(not db.one("""SELECT id FROM audit_logs WHERE actor=:o
                 AND action='delete session' AND target=:i""", o=owner, i=str(key)), 404)
     if table == "assets":
+        require(item["kind"] not in ("kbzpay","wavepay"), 404)
         require(retention.remaining(item) != 0, 410)
     return item
 
@@ -303,7 +304,9 @@ def audit(db,user,action,target):
 def studio(user=USER,db=DB):
     result = {table:db.rows(f"SELECT * FROM {table} WHERE owner=:o ORDER BY created DESC LIMIT 100",
                             o=user["id"]) for table in
-              ("characters","prompts","jobs","payments","wallet_transactions")}
+              ("characters","prompts","jobs","wallet_transactions")}
+    result["payments"] = db.rows("""SELECT p.*,a.kind AS method FROM payments p
+        JOIN assets a ON a.id=p.proof WHERE p.owner=:o ORDER BY p.created DESC,p.id LIMIT 100""", o=user["id"])
     result["projects"] = db.rows("""SELECT * FROM projects p WHERE owner=:o AND NOT EXISTS
         (SELECT 1 FROM audit_logs a WHERE a.actor=p.owner AND a.target=p.id AND a.action='delete session')
         ORDER BY created DESC, id LIMIT 100""", o=user["id"])
@@ -329,7 +332,7 @@ def studio(user=USER,db=DB):
                 job["failure"] = wan_errors.message(detail["status"].removeprefix(wan_errors.PREFIX))
                 job["review"] = detail["invoice"] in ("uncertain", "submitted")
     cutoff = now() - retention.LIFETIME
-    result["assets"] = db.rows(f"""SELECT * FROM assets WHERE owner=:o AND size>0
+    result["assets"] = db.rows(f"""SELECT * FROM assets WHERE owner=:o AND size>0 AND kind NOT IN ('kbzpay','wavepay')
         AND NOT ({retention.DUE}) ORDER BY created DESC LIMIT 100""", o=user["id"], cutoff=cutoff)
     expired = {a["id"] for a in db.rows(
         f"SELECT id FROM assets WHERE owner=:o AND ({retention.DUE} OR size=0)",
@@ -452,7 +455,7 @@ def download(item, inline=False):
     if inline:
         require(media_type is not None, 404)
         return FileResponse(storage.path(key), media_type=media_type)
-    return FileResponse(storage.path(key),filename=key+{"video":".mp4","audio":".wav","image":".jpg"}[item["kind"]])
+    return FileResponse(storage.path(key),filename=key+{"video":".mp4","audio":".wav","image":".jpg","kbzpay":".jpg","wavepay":".jpg"}[item["kind"]])
 
 
 @app.get("/api/assets/{key}")
@@ -575,6 +578,46 @@ def customer_detail(customer: UUID, offset: int = 0, user=ADMIN, db=DB):
             "today": wan_today(db, owner, now()), "jobs": rows[:10], "more": len(rows)>10}
 
 
+# Use the same normalized reference for both channels and manual adjustments.
+def lock_reference(db):
+    if db.lock:
+        db.run("SELECT pg_advisory_xact_lock(412005)")
+
+
+@app.post("/api/topups")
+def submit_topup(file: UploadFile, method: Literal["kbzpay", "wavepay"] = Form(...),
+                 credits: str = Form(...), reference: str = Form(...), user=USER, db=DB):
+    require(user["role"] == "customer", 403)
+    require(credits in {"50", "100", "250", "500", "1000"}, 422)
+    ref = reference.strip()
+    require(re.fullmatch(r"[a-zA-Z0-9-]{4,64}", ref), 422)
+    ref = ref.upper()
+    raw = file.file.read(5_000_001)
+    require(len(raw) <= 5_000_000, 413)
+    try:
+        clean = storage.image_bytes(raw, file.content_type)
+    except ValueError:
+        raise HTTPException(422, "Invalid receipt") from None
+    owner = user["id"]
+    require(db.one("""SELECT COUNT(*) AS n FROM payments
+        WHERE owner=:o AND status='pending'""", o=owner)["n"] < 5, 409)
+    lock_reference(db)
+    for table in ("payments", "manual_transactions"):
+        require(not db.one(f"SELECT id FROM {table} WHERE UPPER(TRIM(reference))=:r", r=ref))
+    proof_id = store_asset(db, owner, method, clean)
+    key = uid()
+    db.run("""INSERT INTO payments(id,owner,reference,proof,credits,created)
+        VALUES(:i,:o,:r,:p,:c,:n)""", i=key, o=owner, r=ref, p=proof_id, c=int(credits), n=now())
+    audit(db, user, "submit "+method+" receipt", key)
+    return {"id": key, "status": "pending"}
+
+
+class ReceiptCheck(Input):
+    reference: str = Field(max_length=64)
+    amount_mmk: int = Field(strict=True, gt=0)
+    verified: bool = Field(strict=True)
+
+
 class ManualEntry(Input):
     reference: str = Field(min_length=4, max_length=64, pattern="^[a-zA-Z0-9-]+$")
     amount_mmk: int = Field(strict=True, ge=0, le=10**12)
@@ -588,6 +631,7 @@ def record_manual(customer: UUID, data: ManualEntry, user=ADMIN, db=DB):
     owner = str(customer)
     require(db.one("SELECT id FROM users WHERE id=:o AND role='customer' AND suspended=0"
                    + db.lock, o=owner), 404)
+    lock_reference(db)
     ref = data.reference.upper()
     require(not db.one("SELECT id FROM payments WHERE UPPER(TRIM(reference))=:r", r=ref))
     key = uid()
@@ -603,8 +647,9 @@ def record_manual(customer: UUID, data: ManualEntry, user=ADMIN, db=DB):
 @app.get("/api/admin")
 def overview(user=ADMIN,db=DB):
     return {"users":db.rows("SELECT id,email,role,suspended FROM users ORDER BY created DESC LIMIT 100"),
-            "payments":db.rows("""SELECT p.*, a.created AS proof_created FROM payments p
-                JOIN assets a ON a.id=p.proof WHERE p.status='pending'"""),
+            "payments":db.rows("""SELECT p.*, a.created AS proof_created,a.kind AS method,u.email FROM payments p
+                JOIN assets a ON a.id=p.proof JOIN users u ON u.id=p.owner
+                WHERE p.status='pending' ORDER BY p.created,p.id LIMIT 100"""),
             "manual":db.rows("""SELECT m.*,u.email FROM manual_transactions m
                 JOIN users u ON u.id=m.owner ORDER BY m.created DESC LIMIT 100"""),
             "jobs":db.rows("SELECT id,status,attempts FROM jobs ORDER BY created DESC LIMIT 100"),
@@ -643,15 +688,22 @@ def proof(key: UUID,user=ADMIN,db=DB):
 
 
 @app.post("/api/admin/payment/{key}")
-def review(key: UUID,approve: bool,user=ADMIN,db=DB):
+def review(key: UUID,approve: bool,check: ReceiptCheck | None = None,user=ADMIN,db=DB):
     row = db.one("SELECT * FROM payments WHERE id=:i AND status='pending'"+db.lock,i=str(key))
     require(row and row["owner"]!=user["id"])
     if approve:
+        receipt = db.one("SELECT * FROM assets WHERE id=:p AND owner=:o",
+                         p=row["proof"], o=row["owner"])
+        require(receipt and retention.remaining(receipt) != 0, 410)
         reference = row["reference"].strip().upper()
+        if receipt["kind"] in ("kbzpay","wavepay"):
+            require(check and check.verified and check.reference.strip().upper() == reference
+                    and check.amount_mmk == row["credits"] * 500, 422)
+            require(db.one("SELECT id FROM users WHERE id=:o AND role='customer' AND suspended=0"
+                           + db.lock, o=row["owner"]))
+        lock_reference(db)
         require(reference and not db.one("SELECT id FROM manual_transactions WHERE UPPER(TRIM(reference))=:r",
                                          r=reference))
-        if db.lock:
-            db.run("SELECT pg_advisory_xact_lock(412005)")
         require(not db.one("""SELECT id FROM payments WHERE status='approved'
                 AND UPPER(TRIM(reference))=:r""", r=reference))
     status = "approved" if approve else "rejected"

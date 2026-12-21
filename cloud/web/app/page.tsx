@@ -3,6 +3,7 @@ import StoryboardPreview from "./StoryboardPreview"
 import "./studio.css"
 import {BillingReview,CreditActivity} from "./Billing"
 import ProviderPanel from "./ProviderPanel"
+import {Topup,PaymentHistory,Review} from "./Topups"
 import Customer from "./Customer"
 import Wan from "./Wan"
 import {registrationError} from "./registration"
@@ -10,7 +11,7 @@ import {moveScene,sceneCaptions} from "./story"
 import {useEffect,useRef,useId,useState,FormEvent} from "react"
 
 type User = {created:number,wavespeed_enabled?:boolean,admin_free?:boolean,kie_enabled?:boolean,ai_video:boolean,id:string,email:string,role:string,balance:number,reserved:number}
-type Item = {job_status?:string,id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
+type Item = {credits:number,method:string,owner:string,job_status?:string,id:string,name:string,kind:string,status:string,progress?:number,created:number,portrait?:string,
   amount_mmk:number,proof_created:number,reference:string,body:string,role:string,suspended:number,email:string,
   action:string,actor:string,target:string,event:string,delta:number,held:number,result:string,month:string,
   spent:number,reserved:number,bible:string,estimate:number,external_id:string,request_id:string,cents:number}
@@ -27,6 +28,10 @@ async function api(path:string, data?:object, initial=false, method?:"GET"|"POST
   if (!res.ok && ["register","login","me","studio","admin"].includes(path))
     throw Error(await registrationError(res,path))
   if (!res.ok) {
+    if(path==="topups"&&res.status===409)throw Error("Check for a duplicate reference or five requests already pending.")
+    if(path==="topups"&&res.status===422)throw Error("Check the reference and upload a valid JPG or PNG.")
+    if(path.startsWith("admin/payment/")&&res.status===422)throw Error("The verified reference or amount does not match. No credits added.")
+    if(path.startsWith("admin/payment/")&&res.status===409)throw Error("Refresh requests and check the account or previous decision.")
     if(path==="wan"&&res.status===429){
       const detail=await res.json().catch(()=>null)
       throw Error(detail?.detail==="Daily Wan limit reached"?"Daily AI video limit reached. Resets at 00:00 UTC (06:30 Myanmar).":"Too many requests. Try again later.")
@@ -639,12 +644,12 @@ export default function Home(){
             </section>
             <CreditActivity items={rows("wallet_transactions")}/>
             {user.admin_free && <section className="content-card"><h2>Admin credit waiver</h2><p>Video generation and exports use 0 MOLA credits. WaveSpeed, KIE and fal still charge the connected provider accounts.</p></section>}
-            <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>KPay via Telegram · USDT is for testing only.</p></div></div>
+            <section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="wallet"/></span><div><h2>Add credits</h2><p>KBZPay and WavePay · USDT simulation only.</p></div></div>
               <p className="wallet-warning">Preview prices only. Do not send real money.</p>
               <table aria-label="MOLA credit packages" style={{width:"100%",borderCollapse:"collapse",fontVariantNumeric:"tabular-nums",fontSize:"clamp(13px, 3.5vw, 15px)"}}>
                 <thead><tr>
                   <th scope="col" style={{textAlign:"left",paddingBlock:10}}>Credits</th>
-                  <th scope="col" style={{textAlign:"right",paddingBlock:10}}>KPay · Kyats</th>
+                  <th scope="col" style={{textAlign:"right",paddingBlock:10}}>Kyats · MMK</th>
                   <th scope="col" style={{textAlign:"right",paddingBlock:10}}>Crypto · USDT</th>
                 </tr></thead>
                 <tbody>{creditPacks.map(n=><tr key={n} style={{borderTop:"1px solid #879b973d"}}>
@@ -653,14 +658,15 @@ export default function Home(){
                   <td style={{textAlign:"right",paddingBlock:12,fontWeight:700,color:"var(--accent-dark)"}}>{n/creditsPerUsdt} USDT</td>
                 </tr>)}</tbody>
               </table>
-              <p>For KPay, message @MOLA_Suppor_t with your package and MOLA ID. Support verifies payments manually.</p>
+              <p>For KBZPay help, contact @MOLA_Suppor_t on Telegram. Use sample receipts only.</p>
               <p>Your MOLA ID · <code style={{overflowWrap:"anywhere"}}>{user.id}</code></p>
               <a className="telegram" aria-label="Contact @MOLA_Suppor_t on Telegram" href="https://t.me/MOLA_Suppor_t" target="_blank" rel="noopener noreferrer">Contact MOLA Support on Telegram <Glyph name="arrow"/></a>
               <p className="fine-print">Never share your KPay PIN, one-time code, MOLA password or recovery code.</p>
             </section>
+            {user.role==="customer"&&<Topup request={api} refresh={refresh} packs={creditPacks}/>}
             {user.role==="admin"&&<PaymentSimulator/>}
             {rows("manual").length>0&&<section className="content-card"><h2>Manual transactions</h2>{rows("manual").map(a=><article key={a.id}>{new Date(a.created*1000).toLocaleString()} · {a.reference} · {a.amount_mmk} MMK · {a.delta} credits</article>)}</section>}
-            {rows("payments").length>0&&<section className="content-card"><h2>Payments</h2>{rows("payments").map(a=><article key={a.id}>{a.reference} · {a.status}</article>)}</section>}
+            <PaymentHistory items={rows("payments")}/>
           </div>}
 
           {page==="Settings"&&<div className="page-stack"><section className="content-card"><div className="section-heading"><span className="step-number"><Glyph name="settings"/></span><div><h2>Account security</h2><p>Keep your recovery code up to date and stored safely.</p></div></div>
@@ -673,11 +679,7 @@ export default function Home(){
             {rows("prompts").length>0&&<section className="content-card"><h2>Saved notes</h2>{rows("prompts").map(a=><article key={a.id}>{a.body}</article>)}</section>}
           </div>}
 
-          {page==="Review"&&<div className="page-stack">{!rows("admin").length&&<div className="empty-state">No pending reviews.</div>}{rows("admin").map(a=><article key={a.id}>
-            {Date.now()>=(a.proof_created+2592000)*1000?<span>{a.reference} · Proof expired</span>:<a href={"/api/admin/proof/"+a.id}>{a.reference} · Download proof</a>}
-            {[true,false].map(ok=><button key={String(ok)} onClick={()=>confirm("Confirm decision?")&&act("admin/payment/"+a.id+"?approve="+ok)}>{ok?"Approve":"Reject"}</button>)}</article>)}
-            <button className="subtle-button" onClick={()=>refresh().catch(e=>setNote(String(e)))}>Refresh</button></div>}
-
+          {page==="Review"&&user.role==="admin"&&<Review items={rows("admin")} request={api} refresh={refresh}/>}
           {page==="Admin"&&user.role==="admin"&&<div className="page-stack">
             <ProviderPanel request={api}/>
             <BillingReview request={api}/>

@@ -1,0 +1,14 @@
+.receipt-panel{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.receipt-panel fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;border:0;padding:0;min-width:0;margin:18px 0}
+.receipt-panel label,.receipt-panel input,.receipt-panel select{min-width:0;max-width:100%}
+.receipt-panel p{font-size:14px;margin:8px 0}
+.receipt-panel h2{margin:0}
+.receipt-line,.receipt-confirm{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.receipt-panel form .receipt-line{margin-top:16px}
+.receipt-item{border-top:1px solid var(--line);padding:14px 0;margin-top:12px}
+.receipt-line>span,.receipt-panel [role=status]{padding:6px 12px;background:#fff5de;color:#784800;border-radius:10px;font-size:13px;text-transform:capitalize}
+.receipt-line>span[data-state=approved]{background:#e1f6ee;color:#075c53}
+.receipt-line>span[data-state=rejected]{background:#fff1ef;color:#972832}
+.receipt-panel .receipt-confirm{justify-content:start;margin:16px 0;flex-wrap:nowrap}
+.receipt-panel .receipt-confirm input{width:18px;min-height:18px;height:18px;margin:0;flex-shrink:0}
+@media(max-width:650px){.receipt-panel fieldset{grid-template-columns:minmax(0,1fr)}.receipt-panel button{width:100%}}

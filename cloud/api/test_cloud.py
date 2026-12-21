@@ -122,6 +122,49 @@ class Suite(unittest.TestCase):
         assert c.get("/api/me").json()["balance"]==10
         return key
 
+    def test_topup_review(self):
+        from PIL import Image
+        from io import BytesIO
+        import retention
+        buffer = BytesIO()
+        Image.new("RGB",(40,40),"teal").save(buffer,"PNG")
+        def send(ref="demo-421", pack="50", method="kbzpay", client=self.a, data=buffer.getvalue()):
+            return client.post("/api/topups", data=dict(reference=ref, credits=pack, method=method),
+                               files={"file":("test.png",data,"image/png")})
+        admin = self.account("review")
+        with transaction() as d:
+            d.run("UPDATE users SET role='admin' WHERE email='review@example.org'")
+        self.assertEqual(send(client=admin).status_code,403)
+        self.assertEqual(send(pack="51").status_code,422)
+        self.assertEqual(send(method="usdt").status_code,422)
+        self.assertEqual(send(data=b"bad").status_code,422)
+        payment = send().json()["id"]
+        self.assertEqual(send(ref=" DEMO-421 ",method="wavepay").status_code,409)
+        studio = self.a.get("/api/studio").json()
+        self.assertEqual(studio["assets"],[])
+        self.assertEqual(studio["payments"][0]["status"],"pending")
+        proof = studio["payments"][0]["proof"]
+        self.assertEqual(self.a.get("/api/assets/"+proof).status_code,404)
+        self.assertEqual(self.a.get("/api/admin/proof/"+payment).status_code,403)
+        self.assertEqual(admin.get("/api/admin/proof/"+payment).status_code,200)
+        pending = admin.get("/api/admin").json()["payments"][0]
+        self.assertEqual((pending["email"],pending["method"]),("a@example.org","kbzpay"))
+        route = "/api/admin/payment/"+payment+"?approve=true"
+        check = dict(reference="DEMO-421",amount_mmk=25000,verified=True)
+        self.assertEqual(self.a.post(route,json=check).status_code,403)
+        for change in (dict(verified=False),dict(amount_mmk=1),dict(reference="wrong")):
+            self.assertEqual(admin.post(route,json={**check,**change}).status_code,422)
+        self.assertEqual(self.a.get("/api/me").json()["balance"],0)
+        self.assertTrue(admin.post(route,json=check).is_success)
+        self.assertEqual(admin.post(route,json=check).status_code,409)
+        wave = send("demo-422",method="wavepay").json()["id"]
+        self.assertTrue(admin.post("/api/admin/payment/"+wave+"?approve=false").is_success)
+        self.assertEqual(self.a.get("/api/me").json()["balance"],50)
+        with transaction() as d:
+            d.run("UPDATE assets SET created=1")
+        self.assertEqual(retention.purge(),2)
+        self.assertEqual(admin.get("/api/admin/proof/"+payment).status_code,410)
+
     def test_payment(self):
         self.funded()
         self.assertEqual(self.a.post("/api/assets",files={"file":("x.png",b"bad","image/png")}).status_code,422)
