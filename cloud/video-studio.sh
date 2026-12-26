@@ -101,6 +101,8 @@ services:
     environment:
       <<: *common
       MOLA_ADMIN_FREE: "1"
+      MOLA_BRIDGE_SECRET: ${MOLA_BRIDGE_SECRET:-}
+      MOLA_TRIAL_OWNERS: ${MOLA_TRIAL_OWNERS:-}
       KIE_ENABLED: "${PREVIEW_KIE}"
       WAVESPEED_ENABLED: "${PREVIEW_WAVE}"
       WAVESPEED_CONFIGURED: "${PREVIEW_WAVE}"
@@ -265,4 +267,3 @@ status) compose --profile "*" ps -a ;;
 stop) compose --profile "*" down -t 120 ;;
 *) echo 'Usage: bash video-studio.sh [gateway|verify|creator|start|live kie|live wavespeed|live both|status|admin|stop]'; exit 2 ;;
 esac
-

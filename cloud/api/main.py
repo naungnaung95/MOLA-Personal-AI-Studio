@@ -905,3 +905,128 @@ def recover_result(key: UUID, user=ADMIN, db=DB):
     db.run("UPDATE jobs SET status=:s,lease=0 WHERE id=:i", s=name+"_recover", i=str(key))
     audit(db, user, "recheck existing result", key)
     return {"ok":True}
+
+
+# Optional Phase 4 bridge. Only Studio owns the wallet and provider credentials.
+class AgentCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    agent: UUID
+    action: Literal["probe", "pair", "account", "history", "services", "trial", "claim"]
+
+
+class PairApproval(BaseModel):
+    code: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+def bridge_key():
+    key = os.getenv("MOLA_BRIDGE_SECRET", "")
+    require(len(key) >= 43 and key.isascii(), 503)
+    return key
+
+
+@app.get("/api/agent/connect")
+def connect_page(user=USER):
+    from fastapi.responses import HTMLResponse
+    bridge_key()
+    return HTMLResponse("""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connect MOLA Agent</title>
+<style>body{font:17px/1.6 system-ui;background:#eff7fc;color:#10263c;margin:7vh auto;
+max-width:30em;padding:2em}input,button{font:inherit;padding:.7em;border-radius:.6em;
+border:1px solid #abd;box-sizing:border-box;width:100%;margin:.5em 0}
+button{background:#065985;color:white;cursor:pointer}</style>
+<h1>Connect MOLA Agent</h1>
+<p>Only enter a code from your own agent. This grants access to wallet totals,
+agent transactions, service status and a one-time trial claim until logout or session expiry.
+It cannot spend credits. Never approve a code sent by someone else.</p>
+<form><label>Pairing code<input required pattern="[0-9a-f]{32}" autocomplete="off"></label>
+<button>Allow this agent</button></form><output></output>
+<script>
+document.querySelector('form').onsubmit=async e=>{
+ e.preventDefault();const field=document.querySelector('input'),out=document.querySelector('output');
+ try{const r=await fetch('/api/agent/approve',{method:'POST',
+ headers:{'Content-Type':'application/json','X-Mola':'1','X-Mola-Preview':location.origin},
+ body:JSON.stringify({code:field.value})});
+ out.textContent=r.ok?'Connected. Return to your agent.':'Check your session and pairing code.';
+ field.value='';}catch{out.textContent='Connection unavailable.'}
+}
+</script></html>""", headers={"X-Frame-Options":"DENY","Referrer-Policy":"no-referrer"})
+
+
+@app.post("/api/agent/approve")
+def approve_agent(data: PairApproval, req: Request, user=USER, db=DB):
+    bridge_key()
+    sid = db.one("SELECT id FROM sessions WHERE token=:t AND owner=:o AND expires>:n",
+                 t=digest(req.cookies["__Host-mola"]), o=user["id"], n=now())
+    require(sid, 401)
+    result = db.run("""UPDATE mola_agent_links SET owner=:o,session_id=:s,challenge=NULL
+        WHERE challenge=:c AND expires>:n AND (owner IS NULL OR owner=:o)""",
+        o=user["id"], s=sid["id"], c=digest(data.code), n=now())
+    require(result.rowcount == 1, 403)
+    return {"ok": True}
+
+
+def bridge_auth(req: Request):
+    expected = "Bearer " + bridge_key()
+    values = req.headers.getlist("authorization")
+    require(len(values) == 1 and secrets.compare_digest(values[0].encode(), expected.encode()), 401)
+
+
+@app.post("/internal/agent", dependencies=[Depends(bridge_auth)])
+def agent_bridge(data: AgentCommand, db=DB):
+    agent = str(data.agent)
+    if data.action == "probe":
+        db.run("SELECT agent FROM mola_agent_links LIMIT 0")
+        return {"bridge":"ready","generation_enabled":False}
+    if data.action == "pair":
+        code = secrets.token_hex(16)
+        db.run("""INSERT INTO mola_agent_links(agent,challenge,expires)
+            VALUES(:a,:c,:x) ON CONFLICT(agent) DO UPDATE SET
+            challenge=excluded.challenge,expires=excluded.expires""",
+            a=agent, c=digest(code), x=now()+300)
+        return {"code":code,"valid_seconds":300,
+                "approval_url":os.environ["ORIGIN"]+"/api/agent/connect"}
+    user = db.one("""SELECT u.id,u.role FROM mola_agent_links l
+        JOIN sessions s ON s.id=l.session_id AND s.owner=l.owner
+        JOIN users u ON u.id=s.owner WHERE l.agent=:a AND u.suspended=0
+        AND s.expires>:n""" + db.lock, a=agent, n=now())
+    require(user, 403)
+    owner = user["id"]
+    if data.action == "services":
+        info = me(user=user, db=db)
+        r2_ok = False
+        if storage.remote():
+            try:
+                storage.client().list_objects_v2(Bucket=storage.remote(),Prefix="mola-checks/",MaxKeys=1)
+                r2_ok = True
+            except Exception:
+                pass  # No storage credentials or object names cross the bridge.
+        return {"r2_configured":bool(storage.remote()), "r2_readable":r2_ok,
+                "kie_enabled":info["kie_enabled"], "kie_worker_online":panel.online("kie"),
+                "wavespeed_enabled":info["wavespeed_enabled"],
+                "wavespeed_worker_online":panel.online("wave"), "generation_enabled":False}
+    if data.action == "history":
+        return {"transactions":db.rows("""SELECT t.id,t.created,t.delta,t.held,
+            'trial' AS kind FROM wallet_transactions t JOIN audit_logs a
+            ON a.actor=t.owner AND a.target=:agent AND a.action='agent trial'
+            WHERE t.owner=:o AND t.event=:event ORDER BY t.created DESC LIMIT 50""",
+            agent=agent,o=owner,event="agent-trial:"+owner)}
+    wallet = db.one("SELECT balance,reserved FROM wallets WHERE owner=:o"+db.lock,o=owner)
+    require(wallet)
+    if data.action == "account":
+        return {"verified":True, "currency":"MOLA", **wallet,
+                "available":wallet["balance"]-wallet["reserved"]}
+    event = "agent-trial:"+owner
+    claimed = db.one("SELECT id FROM wallet_transactions WHERE owner=:o AND event=:e",
+                     o=owner,e=event)
+    # Studio registration alone does not prove that two accounts are different people.
+    eligible = owner in os.getenv("MOLA_TRIAL_OWNERS","").split(",")
+    added = 0
+    if data.action == "claim" and not claimed and eligible:
+        credit(db,owner,event,2,0)
+        audit(db,user,"agent trial",agent)
+        added = 2
+    return {"status":"claimed" if claimed or added else
+            ("eligible" if eligible else "verification_required"),
+            "newly_granted":added,"currency":"MOLA","spendable":False,
+            "scope":"studio","balance":wallet["balance"]+added}
